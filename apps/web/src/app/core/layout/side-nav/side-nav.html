@@ -6,6 +6,7 @@
           class="flex min-h-12 items-center rounded-md px-4 text-body-strong hover:bg-surface-dark-active focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-primary"
           [routerLink]="link.path"
           routerLinkActive="bg-surface-dark-active"
+          [routerLinkActiveOptions]="{ exact: true }"
           ariaCurrentWhenActive="page"
           (click)="linkSelect.emit()"
           >{{ link.label }}</a
