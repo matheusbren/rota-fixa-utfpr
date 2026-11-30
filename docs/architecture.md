@@ -1,8 +1,8 @@
 # 🛠️ Architecture / SSD
 
 **Projeto:** Rota Fixa UTFPR
-**Versão:** 1.2.1
-**Última atualização:** 26/11/2026
+**Versão:** 1.3.0
+**Última atualização:** 29/11/2026
 
 > 🤖 **O `prd.md` responde _o quê_ o produto faz. Este responde _onde as coisas
 > moram e como se chamam_.** Detalhe de tela — rota, componente, contrato —
@@ -534,10 +534,13 @@ classes (ID19), em `core/auth/` e ao lado da feature que os usa:
 - **Identificadores:** `id` é string nas duas fases — o json-server da linha 1
   gera string, e o Supabase usa `uuid`. O `id` de `users` na E3 é o mesmo do
   usuário do Supabase Auth.
-- **Conta pendente (US01, RN01):** na E3 a verificação do e-mail mora no
-  Supabase Auth (`email_confirmed_at` do usuário de autenticação), fora das
-  tabelas do app. Na E2 o `db.json` simula com o campo `emailVerified`
-  (boolean) em `users`, que o `AuthService` confere ao entrar.
+- **Conta pendente (US01, RN01):** desde a Atividade 14 a verificação do
+  e-mail mora no Supabase Auth (`email_confirmed_at` do usuário de
+  autenticação), fora das tabelas do app. Quem tenta entrar com a conta
+  pendente recebe o erro `email_not_confirmed`, que o `AuthService` traduz
+  (§2.1). Com o Confirm email desligado no desenvolvimento, nenhuma conta fica
+  pendente. O campo `emailVerified` que a E2 simulava em `users` do `db.json`
+  sai de uso; a coleção fica como está até a migração dos dados (#20).
 - **Tempo:** instante em ISO 8601 com fuso (`2026-10-14T18:00:00-03:00`),
   `timestamptz` no Supabase. `departureTime` da rota é só a hora (`18:00`);
   `departsAt` da viagem é a data e a hora. `weekdays` é a lista de dias no
@@ -778,7 +781,7 @@ erDiagram
 | 22/11/2026 | 1.1.3 | US01 (#1), com o conteúdo da #21: a casca passa a ser uma só, o `AppShell` — a casca pública e a `bottom-nav` saem, e a navegação abaixo de `lg` é a gaveta do ☰ (§4); `app-shell` e `footer` entram em `core/layout/` (§3); a troca da E3 também registra o `authInterceptor` no `app.config.ts` (§2) |
 | 26/11/2026 | 1.2.0 | US04 (#4): id à mão no `db.json` não é só de dígitos (§2); a falha de API de terceiros é traduzida por quem chama, e os interceptors só agem no `environment.apiUrl` (§2.1); sufixos `.service.ts` e `.pipe.ts` (§2.3); `weekday-picker`, `segmented-control` e `route-card` no mapa, sem `direction-toggle` e `seat-stepper` (§3); nome do parâmetro da URL no `input()` (§4); o endereço fixo do ViaCEP mora no Service (§5.3); duas linhas da US04 no mapa (§6) |
 | 26/11/2026 | 1.2.1 | US04 (#4), pendências da auditoria final: a caixa que não conhece domínio nenhum também sobe para `shared/ui/`, como o `weekday-picker` e o `segmented-control`, desde o primeiro uso, e o `trip-list` ainda não nasceu (§3); a tela da rota não tem resolver, que fica para as telas que precisam do dado para abrir (§4); na E2 as viagens são calculadas na tela da rota, e a gravação em `trips` nasce com a assinatura, com o nome `FixedRoutesService` corrigido (§5.1); o `AuthService` na linha `driver` do mapa (§6) |
-| 29/11/2026 | 1.3.0 | Atividade 14 (`chore/supabase-auth`): o Supabase Auth entra antes dos dados, uma troca de cada vez (§2); `@supabase/supabase-js` na Stack, só para o Auth (§2); a sessão, o cliente por `InjectionToken`, o erro pelo `error.code`, o domínio da UTFPR no formulário e o Confirm email desligado no desenvolvimento (§2.1); o `authInterceptor` nasce com o Auth, levando o token ao `apiUrl` (§2.1); o projeto no Supabase e a fase da Atividade 14 na tabela de ambientes (§5.3) |
+| 29/11/2026 | 1.3.0 | Atividade 14 (`chore/supabase-auth`): o Supabase Auth entra antes dos dados, uma troca de cada vez (§2); `@supabase/supabase-js` na Stack, só para o Auth (§2); a sessão, o cliente por `InjectionToken`, o erro pelo `error.code`, o domínio da UTFPR no formulário e o Confirm email desligado no desenvolvimento (§2.1); o `authInterceptor` nasce com o Auth, levando o token ao `apiUrl` (§2.1); o projeto no Supabase e a fase da Atividade 14 na tabela de ambientes (§5.3); a conta pendente pelo `email_not_confirmed` do Supabase Auth, sem o `emailVerified` do `db.json` (§5.1) |
 
 ---
 
