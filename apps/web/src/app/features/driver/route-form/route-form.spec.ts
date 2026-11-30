@@ -9,7 +9,14 @@ import { Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { environment } from '../../../../environments/environment';
 import { appConfig } from '../../../app.config';
-import { fakeSession, provideFakeSupabase } from '../../../core/auth/testing/fake-supabase';
+import {
+  FakeSupabase,
+  fakeSession,
+  provideFakeSupabase,
+} from '../../../core/auth/testing/fake-supabase';
+
+// O id da conta que entrou, como o Supabase Auth o cria: um UUID (architecture.md §5.1).
+const ACCOUNT_A = '3f6c1a52-8e4b-4d27-9c1e-5a7b2d9e0f13';
 
 // Os 13 câmpus da UTFPR, como o servidor os devolve.
 const CAMPUS_NAMES = [
@@ -35,13 +42,13 @@ const GUARAPUAVA_ID = CAMPUSES.find(({ name }) => name === 'Guarapuava')?.id;
 // A coleção das rotas no json-server.
 const FIXED_ROUTES_URL = `${environment.apiUrl}/fixed_routes`;
 
-// As rotas ativas da pessoa de exemplo, que o envio confere antes de gravar (CA12).
-const ACTIVE_ROUTES_URL = `${FIXED_ROUTES_URL}?driverId=sample-user&status=active`;
+// As rotas ativas da conta que entrou, que o envio confere antes de gravar (CA12).
+const ACTIVE_ROUTES_URL = `${FIXED_ROUTES_URL}?driverId=${ACCOUNT_A}&status=active`;
 
-// Uma rota ativa da pessoa de exemplo, já gravada: do Centro, segunda, quarta e sexta às 07:30.
+// Uma rota ativa da conta que entrou, já gravada: do Centro, segunda, quarta e sexta às 07:30.
 const ACTIVE_ROUTE = {
   id: 'rota-do-centro',
-  driverId: 'sample-user',
+  driverId: ACCOUNT_A,
   campusId: GUARAPUAVA_ID,
   direction: 'to_campus',
   neighborhood: 'Centro',
@@ -132,13 +139,13 @@ describe('RouteForm', () => {
   // do envio (CA9). O teste faz o papel do servidor. Na tela da rota, as "Próximas viagens" só são
   // desenhadas quando a pessoa desce até elas (`@defer (on viewport)`), e o jsdom não sabe o que
   // está na tela (não tem `IntersectionObserver`): aqui ninguém desce, e o bloco fica fechado.
-  // O cliente do Supabase é o falso, com a sessão guardada da pessoa de exemplo, quem publica.
+  // O cliente do Supabase é o falso, com a sessão guardada da conta A, quem publica.
   async function openApp(): Promise<void> {
     TestBed.configureTestingModule({
       providers: [
         ...appConfig.providers,
         provideHttpClientTesting(),
-        provideFakeSupabase({ session: fakeSession('sample-user') }),
+        provideFakeSupabase({ session: fakeSession(ACCOUNT_A) }),
       ],
       deferBlockBehavior: DeferBlockBehavior.Manual,
     });
@@ -309,7 +316,7 @@ describe('RouteForm', () => {
     return fillInValidRouteExcept();
   }
 
-  // Antes de gravar, o envio confere as rotas ativas da pessoa de exemplo (CA12), e o teste faz o
+  // Antes de gravar, o envio confere as rotas ativas da conta que entrou (CA12), e o teste faz o
   // papel do json-server nessa busca.
   async function answerActiveRoutes(routes: (typeof ACTIVE_ROUTE)[]): Promise<void> {
     httpTesting.expectOne({ method: 'GET', url: ACTIVE_ROUTES_URL }).flush(routes);
@@ -802,11 +809,11 @@ describe('RouteForm', () => {
     expect(neighborhoodValue()).toBe('Santa Cruz');
   });
 
-  // CA9: o POST leva o que a pessoa informou e a pessoa de exemplo como motorista (spec, "Assume
-  // que"), e não leva o CEP, que só ajuda a achar o bairro (CA8): o `toEqual` recusa qualquer campo a
-  // mais. O teste faz o papel do json-server: a pessoa não tem rota ativa que conflite (CA12), e o
+  // CA9, e o CA13 da US02: o POST leva o que a pessoa informou e a conta que entrou como motorista,
+  // e não leva o CEP, que só ajuda a achar o bairro (CA8): o `toEqual` recusa qualquer campo a mais.
+  // O teste faz o papel do json-server: a pessoa não tem rota ativa que conflite (CA12), e o
   // servidor inventa o id da rota gravada.
-  it('publica a rota ativa, com a pessoa de exemplo como motorista, e abre a tela dela com "Rota publicada"', async () => {
+  it('publica a rota ativa, com a conta que entrou como motorista, e abre a tela dela com "Rota publicada"', async () => {
     await openFromMenu();
     await fillInEveryField();
 
@@ -815,7 +822,7 @@ describe('RouteForm', () => {
 
     const request = httpTesting.expectOne({ method: 'POST', url: FIXED_ROUTES_URL });
     expect(request.request.body).toEqual({
-      driverId: 'sample-user',
+      driverId: ACCOUNT_A,
       campusId: GUARAPUAVA_ID,
       direction: 'from_campus',
       neighborhood: 'Centro',
@@ -844,6 +851,22 @@ describe('RouteForm', () => {
       'Horário de saída': '07:30',
       Vagas: '3 vagas',
     });
+  });
+
+  // CA13 da US02: a rota nunca é gravada sem dono. Se a sessão acaba com a tela aberta (a pessoa
+  // saiu em outra aba), o toque em "Publicar rota" não confere as rotas de ninguém nem grava nada.
+  // O botão ligado antes de a sessão acabar prova que o formulário publicaria: no jsdom, o toque num
+  // botão desligado não chega ao envio, e o `expectNone` passaria sem conferir nada.
+  it('não confere nem grava a rota quando a sessão acaba com a tela aberta', async () => {
+    await openFromMenu();
+    await fillInValidRoute();
+    expect(submitButton()?.disabled, 'botão "Publicar rota" ligado').toBe(false);
+
+    TestBed.inject(FakeSupabase).emit('SIGNED_OUT', null);
+    await harness.fixture.whenStable();
+    await tap(submitButton());
+
+    httpTesting.expectNone((request) => request.url.startsWith(FIXED_ROUTES_URL));
   });
 
   // CA10: do toque até a tela da rota abrir, um segundo toque não grava outra rota. Primeiro o

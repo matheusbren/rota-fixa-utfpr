@@ -8,6 +8,9 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { environment } from '../../../../environments/environment';
 import { appConfig } from '../../../app.config';
 
+// O id da conta de quem dirige, como o Supabase Auth o cria: um UUID (architecture.md §5.1).
+const DRIVER_ID = '3f6c1a52-8e4b-4d27-9c1e-5a7b2d9e0f13';
+
 // Os câmpus como o servidor os devolve; a rota guarda só o id do campus.
 const CAMPUSES = [
   { id: 'curitiba', name: 'Curitiba', city: 'Curitiba' },
@@ -18,7 +21,7 @@ const CAMPUSES = [
 const ROUTE_ID = 'rota-centro';
 const ROUTE = {
   id: ROUTE_ID,
-  driverId: 'sample-user',
+  driverId: DRIVER_ID,
   campusId: 'guarapuava',
   direction: 'to_campus',
   neighborhood: 'Centro',

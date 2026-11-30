@@ -89,7 +89,7 @@
     `core/auth/supabase.ts`, `core/auth/testing/fake-supabase.ts`, `core/auth/auth.service.ts`
     e `.spec.ts`, e os `.spec.ts` que já injetam o `AuthService` (passam a usar o falso).
 
-- [ ] **Tarefa 2 — Publicar e listar como a conta que entrou**
+- [x] **Tarefa 2 — Publicar e listar como a conta que entrou**
   - Cobre: CA13
   - Teste primeiro: em `route-form.spec.ts`, com a sessão de uma conta `A`, a rota é
     gravada com `driverId` `A`; em `my-routes.spec.ts`, a busca vai com `driverId` da conta
@@ -173,9 +173,17 @@
     sessão acaba com a tela aberta (`SIGNED_OUT` vindo de outra aba ou sessão recusada),
     quem está numa tela atrás do `authGuard` vai para `/entrar` (sugestão 1 da revisão da
     Tarefa 1). Falha antes porque o menu é fixo e não existe "Sair".
+  - Atenção (triagem da Tarefa 2): três testes da Tarefa 2 contam com a tela aberta depois
+    do `SIGNED_OUT` e vão falhar aqui, sem ser regressão: em `route-form.spec.ts`, "não
+    confere nem grava a rota quando a sessão acaba com a tela aberta"; em
+    `my-routes.spec.ts`, "não busca rota nenhuma quando a sessão acaba com a tela aberta" e
+    o cenário da conta `A` → `B`. Reescreva-os para o novo caminho (a troca de conta passa
+    por `/entrar`) sem perder a cobertura do CA13: outra conta continua sem ver as rotas da
+    primeira, e nenhuma busca nem gravação sai sem sessão.
   - Arquivos previstos: `core/layout/app-shell/app-shell.ts`, `.html` e `.spec.ts`,
     `core/layout/side-nav/side-nav.ts`, `.html` e `.spec.ts`, `core/auth/auth.service.ts` e
-    `.spec.ts` (o `signOut`).
+    `.spec.ts` (o `signOut`), e os testes citados acima em
+    `features/driver/route-form/route-form.spec.ts` e `features/driver/my-routes/my-routes.spec.ts`.
 
 - [ ] **Tarefa 9 — Pôr o token em cada requisição** _(Guilherme)_
   - Cobre: CA12
