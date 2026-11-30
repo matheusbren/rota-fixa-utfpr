@@ -1,6 +1,6 @@
 ---
 issue: 2
-status: rascunho
+status: aprovada
 ---
 
 # US02 — Entrar e sair da plataforma
