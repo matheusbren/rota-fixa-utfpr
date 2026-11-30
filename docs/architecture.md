@@ -1,8 +1,8 @@
 # 🛠️ Architecture / SSD
 
 **Projeto:** Rota Fixa UTFPR
-**Versão:** 1.2.1
-**Última atualização:** 26/11/2026
+**Versão:** 1.3.0
+**Última atualização:** 29/11/2026
 
 > 🤖 **O `prd.md` responde _o quê_ o produto faz. Este responde _onde as coisas
 > moram e como se chamam_.** Detalhe de tela — rota, componente, contrato —
@@ -57,7 +57,7 @@
   seletor de componente com prefixo `app-`, igual às caixas do Mapa de
   Componentes no Figma.
 - **Framework CSS:** Tailwind CSS 4 + DaisyUI 5, com o tema próprio `rota-fixa` (ID5). Tokens completos em [design-tokens.md](design-tokens.md); o resumo para o Tailwind está na §2.2.
-- **Dados (em duas fases):** **json-server** no MVP (E2) → **Supabase** na E3, com autenticação (JWT) e CRUD reais (IDs 21–22). A troca atinge os Services e o `app.config.ts`, que na E3 passa a registrar o `authInterceptor`; tela nenhuma muda (§2.1).
+- **Dados (em duas fases):** **json-server** no MVP (E2) → **Supabase** na E3, com autenticação (JWT) e CRUD reais (IDs 21–22). A troca atinge os Services e o `app.config.ts`, que na E3 passa a registrar o `authInterceptor`; tela nenhuma muda (§2.1). **Uma troca de cada vez:** a conta e a sessão vão para o Supabase Auth primeiro (Atividade 14), enquanto os dados continuam no json-server; as coleções vão para as tabelas do Supabase depois (Atividade 15).
   - **E2 — json-server (linha 1, ainda beta):** `db.json` na **raiz** do
     repositório, servido por `npm run api` em `http://localhost:3000`. Uma
     coleção por entidade do §5.1, com os nomes e campos de lá. Na linha 1 o
@@ -72,9 +72,11 @@
     o Auth já entrega verificação de e-mail (RN01) e JWT (ID21), e a RLS é o
     lugar natural das regras de visibilidade (RN17).
   - **Bibliotecas de dados:** `HttpClient` do Angular nas duas fases (é por
-    ele que os interceptors passam — ID23) e, só na E3, `@supabase/supabase-js`
-    **apenas para o Auth** (cadastro, entrada, saída, renovação da sessão). O
-    CRUD continua por `HttpClient` contra a API REST do Supabase.
+    ele que os interceptors passam — ID23) e, a partir da Atividade 14,
+    **`@supabase/supabase-js`** (linha 2; a 2.119 quando entrou) **apenas para
+    o Auth** (cadastro, entrada, saída, renovação da sessão). O CRUD continua
+    por `HttpClient`: no json-server até a Atividade 15 e, depois, contra a
+    API REST do Supabase.
 - **PWA:** `manifest.webmanifest` — ícones, cores de tema, splash, standalone, offline (ID3). Vem do pacote oficial `@angular/pwa` (`ng add`), que também instala o `@angular/service-worker`; os valores do manifest estão no `design-tokens.md` (Identidade PWA). A agenda sem conexão (US17) é um `dataGroup` do service worker com estratégia `freshness` para as leituras da agenda — nenhuma biblioteca de cache além dessa.
 - **Formulários:** Reactive Forms (ID24). Os Signal Forms da linha 22 ainda são novos e a documentação recomenda Reactive Forms quando se quer estabilidade; a ficha cobra Reactive Forms pelo nome.
 - **Datas, horas e dinheiro:** `DatePipe`, `CurrencyPipe` e o locale `pt-BR` do próprio Angular (`registerLocaleData` + `LOCALE_ID`). Nenhuma biblioteca de datas.
@@ -108,24 +110,45 @@
   altera. Exemplo: a sessão no `AuthService`, lida pela agenda, pelo perfil e
   pelos guards — é a comunicação entre telas não relacionadas do ID15.
 - **Autenticação e sessão (JWT):**
-  - **E2:** não existe autenticação real (o json-server não tem). O
-    `AuthService` confere e-mail e senha contra a coleção `users` do
-    `db.json` e guarda o usuário da sessão num signal, persistido em
-    `localStorage` para sobreviver ao recarregar. É simulação, e está escrita
-    como tal: senha em texto no `db.json` é aceitável só porque são dados
-    fictícios de desenvolvimento.
-  - **E3:** Supabase Auth com e-mail e senha. Cadastro restrito ao domínio da
-    UTFPR (RN01) com verificação de e-mail ligada. O `@supabase/supabase-js`
-    guarda e renova a sessão; o `AuthService` expõe `currentUser` e
-    `accessToken` como signals, e é a única classe do app que importa o SDK.
-    Os guards e as telas não mudam da E2 para a E3.
+  - **E2 (até a Atividade 14):** não existia autenticação real (o json-server
+    não tem). O cadastro gravava a conta na coleção `users` do `db.json`, com
+    a senha em texto, e a pessoa da sessão era sempre a pessoa de exemplo
+    (`sample-user`). Era simulação, escrita como tal, aceitável só porque os
+    dados eram fictícios.
+  - **A partir da Atividade 14: Supabase Auth** com e-mail e senha. Ele guarda
+    as contas, confere as senhas e emite o token (JWT) de quem entrou. O
+    cadastro (US01) e a entrada e a saída (US02) passam pelo SDK; quem guarda a
+    sessão no navegador e a renova antes de vencer é o próprio
+    `@supabase/supabase-js`. O `AuthService` (`core/auth/`) é a **única classe
+    do app que importa o SDK**: ele recebe o cliente por um `InjectionToken`
+    (`SUPABASE`), para os testes trocarem o cliente por um falso e **nunca
+    chamarem o Supabase de verdade**. Expõe a sessão como signals somente
+    leitura (a pessoa da sessão, o `accessToken` e se a sessão já foi lida do
+    navegador), que os guards, o interceptor e as telas leem. Erro do SDK vira
+    frase em português pelo `error.code` (`invalid_credentials`,
+    `email_not_confirmed`, `user_already_exists`…), nunca pela `message`, que
+    vem em inglês. Os guards e as telas não importam o SDK.
+  - **Domínio da UTFPR (RN01):** quem barra o e-mail de fora é o formulário
+    (`shared/validators/`); o Supabase Auth não restringe domínio sozinho.
+    **Adiado, e escrito como adiado:** a mesma trava no servidor, para quem
+    chamar a API do Auth sem passar pelo app.
+  - **Verificação de e-mail (RN01):** o **Confirm email** fica **desligado
+    enquanto desenvolvemos**. No plano gratuito, o e-mail padrão do Supabase
+    só chega a quem é membro do projeto, e no máximo dois por hora. Desligado,
+    o cadastro já devolve uma sessão; ligado, devolve a conta sem sessão, que
+    é a conta pendente da US01. O `AuthService` trata os dois casos, então
+    religar não muda código. Religar pede um servidor de e-mail próprio (SMTP),
+    decisão adiada para a publicação (Atividade 16).
 - **Interceptors funcionais** (`HttpInterceptorFn`, registrados com
   `provideHttpClient(withInterceptors([...]))` — ID23). Nenhum dos dois existe
   desde o início: cada um nasce quando passa a ter o que fazer.
-  - `authInterceptor`: nasce com o Supabase, na E3, e coloca `apikey` (a
-    chave publishable) e `Authorization: Bearer <accessToken>` em toda
-    requisição à API do Supabase. Na E2 não existe: não teria nada a
-    acrescentar, e criá-lo vazio seria uma indireção sem ganho.
+  - `authInterceptor`: nasce com o Supabase Auth, na Atividade 14, e coloca
+    `Authorization: Bearer <accessToken>` em toda requisição a
+    `environment.apiUrl` quando há sessão. Enquanto os dados estão no
+    json-server, que ignora o cabeçalho, o token já viaja: a troca da
+    Atividade 15 só acrescenta o `apikey` (a chave publicável) e muda o
+    `apiUrl`. Na E2 não existia: não teria nada a acrescentar, e criá-lo vazio
+    seria uma indireção sem ganho.
   - `errorInterceptor`: nasce com a primeira história que precise traduzir
     401 ou falta de rede no app inteiro. A partir daí é o único lugar que
     traduz erro HTTP em mensagem de gente (sem código técnico na tela — PRD
@@ -511,10 +534,13 @@ classes (ID19), em `core/auth/` e ao lado da feature que os usa:
 - **Identificadores:** `id` é string nas duas fases — o json-server da linha 1
   gera string, e o Supabase usa `uuid`. O `id` de `users` na E3 é o mesmo do
   usuário do Supabase Auth.
-- **Conta pendente (US01, RN01):** na E3 a verificação do e-mail mora no
-  Supabase Auth (`email_confirmed_at` do usuário de autenticação), fora das
-  tabelas do app. Na E2 o `db.json` simula com o campo `emailVerified`
-  (boolean) em `users`, que o `AuthService` confere ao entrar.
+- **Conta pendente (US01, RN01):** desde a Atividade 14 a verificação do
+  e-mail mora no Supabase Auth (`email_confirmed_at` do usuário de
+  autenticação), fora das tabelas do app. Quem tenta entrar com a conta
+  pendente recebe o erro `email_not_confirmed`, que o `AuthService` traduz
+  (§2.1). Com o Confirm email desligado no desenvolvimento, nenhuma conta fica
+  pendente. O campo `emailVerified` que a E2 simulava em `users` do `db.json`
+  sai de uso; a coleção fica como está até a migração dos dados (#20).
 - **Tempo:** instante em ISO 8601 com fuso (`2026-10-14T18:00:00-03:00`),
   `timestamptz` no Supabase. `departureTime` da rota é só a hora (`18:00`);
   `departsAt` da viagem é a data e a hora. `weekdays` é a lista de dias no
@@ -688,8 +714,25 @@ erDiagram
 | Fase | App roda em | Dados | `environment` |
 | :--- | :--- | :--- | :--- |
 | **Local (E2/MVP)** | `npm start` (`ng serve`) em `http://localhost:4200` | json-server: `npm run api`, `db.json` na raiz, `http://localhost:3000` | `apiUrl: 'http://localhost:3000'` |
-| **Local (E3)** | `npm start` | Supabase, o mesmo projeto da produção (ver abaixo) | `apiUrl` = URL do projeto + `/rest/v1`, `supabaseUrl`, `supabasePublishableKey` |
+| **Local (Atividade 14)** | `npm start` | contas e sessão no Supabase Auth; o resto ainda no json-server | `apiUrl: 'http://localhost:3000'`, `supabaseUrl`, `supabasePublishableKey` |
+| **Local (E3, a partir da Atividade 15)** | `npm start` | Supabase, o mesmo projeto da produção (ver abaixo) | `apiUrl` = URL do projeto + `/rest/v1`, `supabaseUrl`, `supabasePublishableKey` |
 | **Produção (E3)** | Vercel, publicado a partir da `main` | Supabase, projeto `rota-fixa-utfpr` | os mesmos campos, em `environment.ts` |
+
+**O projeto no Supabase** (criado na Atividade 14):
+
+- Um projeto só para a equipe: `rota-fixa-utfpr`, na organização `Rota Fixa
+  UTFPR`, plano gratuito, região **South America (São Paulo)**, a mais perto
+  de quem usa. Todos os integrantes são membros da organização e abrem o
+  projeto no painel com a conta de cada um.
+- **Authentication → URL Configuration:** Site URL `http://localhost:4200`, o
+  endereço do `ng serve` (o padrão do Supabase, 3000, é o do nosso
+  json-server). Muda para o endereço publicado na Atividade 16.
+- **Authentication → Sign In / Providers → Email:** Confirm email
+  **desligado** enquanto desenvolvemos (o porquê está na §2.1).
+- O **Project URL** e a **chave publicável** (botão Connect do painel) vão
+  para os dois arquivos de `apps/web/src/environments/`, nos campos
+  `supabaseUrl` e `supabasePublishableKey`. Os dois são públicos por natureza:
+  o navegador de qualquer visitante os recebe.
 
 **Regras**
 
@@ -738,6 +781,7 @@ erDiagram
 | 22/11/2026 | 1.1.3 | US01 (#1), com o conteúdo da #21: a casca passa a ser uma só, o `AppShell` — a casca pública e a `bottom-nav` saem, e a navegação abaixo de `lg` é a gaveta do ☰ (§4); `app-shell` e `footer` entram em `core/layout/` (§3); a troca da E3 também registra o `authInterceptor` no `app.config.ts` (§2) |
 | 26/11/2026 | 1.2.0 | US04 (#4): id à mão no `db.json` não é só de dígitos (§2); a falha de API de terceiros é traduzida por quem chama, e os interceptors só agem no `environment.apiUrl` (§2.1); sufixos `.service.ts` e `.pipe.ts` (§2.3); `weekday-picker`, `segmented-control` e `route-card` no mapa, sem `direction-toggle` e `seat-stepper` (§3); nome do parâmetro da URL no `input()` (§4); o endereço fixo do ViaCEP mora no Service (§5.3); duas linhas da US04 no mapa (§6) |
 | 26/11/2026 | 1.2.1 | US04 (#4), pendências da auditoria final: a caixa que não conhece domínio nenhum também sobe para `shared/ui/`, como o `weekday-picker` e o `segmented-control`, desde o primeiro uso, e o `trip-list` ainda não nasceu (§3); a tela da rota não tem resolver, que fica para as telas que precisam do dado para abrir (§4); na E2 as viagens são calculadas na tela da rota, e a gravação em `trips` nasce com a assinatura, com o nome `FixedRoutesService` corrigido (§5.1); o `AuthService` na linha `driver` do mapa (§6) |
+| 29/11/2026 | 1.3.0 | Atividade 14 (`chore/supabase-auth`): o Supabase Auth entra antes dos dados, uma troca de cada vez (§2); `@supabase/supabase-js` na Stack, só para o Auth (§2); a sessão, o cliente por `InjectionToken`, o erro pelo `error.code`, o domínio da UTFPR no formulário e o Confirm email desligado no desenvolvimento (§2.1); o `authInterceptor` nasce com o Auth, levando o token ao `apiUrl` (§2.1); o projeto no Supabase e a fase da Atividade 14 na tabela de ambientes (§5.3); a conta pendente pelo `email_not_confirmed` do Supabase Auth, sem o `emailVerified` do `db.json` (§5.1) |
 
 ---
 
