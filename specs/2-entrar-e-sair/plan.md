@@ -1,0 +1,180 @@
+# Plano — Issue #2
+
+## Decisões técnicas
+
+- **Dependência nova:** `@supabase/supabase-js` (linha 2) no `apps/web`, só para o Auth
+  (`docs/architecture.md` §2). O CRUD continua por `HttpClient` no json-server.
+- **Ambientes** (`apps/web/src/environments/`): os dois arquivos ganham `supabaseUrl`
+  (`https://sbjiwxsmafbvqzeqxfld.supabase.co`) e `supabasePublishableKey` (a chave
+  `sb_publishable_…` do botão Connect). O `apiUrl` continua `http://localhost:3000`. Nenhuma
+  chave `sb_secret_` entra no repositório.
+- **O cliente** (`core/auth/supabase.ts`): um `InjectionToken` `SUPABASE`, fornecido na
+  raiz, cuja fábrica chama o `createClient` com o `supabaseUrl` e a
+  `supabasePublishableKey` do `environment`. Só o `AuthService` o injeta.
+- **O cliente falso dos testes** (`core/auth/testing/fake-supabase.ts`):
+  `provideFakeSupabase(...)` troca o `SUPABASE` por um objeto com o mesmo `auth`
+  (`onAuthStateChange`, `signInWithPassword`, `signUp`, `signOut`, `resend`), que começa
+  com ou sem sessão e deixa o teste disparar os eventos e escolher a resposta de cada
+  método. **Todo `.spec.ts` que chega ao `AuthService` usa o falso**: nenhum teste chama
+  o Supabase de verdade (Atividade 14, conferência final).
+- **A sessão no `AuthService`** (`architecture.md` §2.1): um signal privado com a
+  `Session | null`, atualizado só pelo `onAuthStateChange` (callback síncrono, sem chamar o
+  Supabase dentro dele). Leituras públicas, todas somente leitura: `currentUserId`
+  (`computed`, o `user.id` ou `null`), `accessToken` (`computed`), `signedIn`
+  (`computed`) e `ready`, que vira `true` no primeiro evento (`INITIAL_SESSION`, quando a
+  sessão guardada no navegador já foi lida). `whenReady(): Promise<void>` espera o
+  `ready`. A pessoa de exemplo (`sample-user`) e o `TODO #2` saem.
+- **Entrar:** `AuthService.signIn(email, password)` devolve `Observable<SignInResult>`,
+  com `'signed-in' | 'invalid' | 'unverified' | 'failed'`. O e-mail é normalizado como no
+  cadastro. A tradução é pelo `error.code`: `invalid_credentials` → `invalid`,
+  `email_not_confirmed` → `unverified`, qualquer outro erro ou falha de rede → `failed`.
+  A tela não recebe o erro técnico.
+- **Tela de entrar** (`features/auth/sign-in/`, `app-sign-in`), na rota `entrar` do
+  `auth.routes.ts`: formulário reativo (e-mail, senha), o mesmo padrão de envio da US01
+  (signal do envio, `exhaustMap`, `toSignal` do resultado, `computed` do "Entrando…"). O
+  caminho de volta chega como `voltar = input<string>()` (query param, pelo
+  `withComponentInputBinding()`). Com `signed-in`, a tela navega para
+  `safeReturnUrl(voltar())`.
+- **`safeReturnUrl(url)`** (`core/auth/safe-return-url.ts`): função pura; aceita só
+  caminho que começa com `/` e não com `//` nem `/\`; o resto vira `/minhas-rotas`.
+- **Guards** (`core/auth/auth.guards.ts`), funções `CanActivateFn` assíncronas, com
+  `inject()` antes do `await auth.whenReady()`:
+  - `authGuard`: sem sessão, devolve o `UrlTree` de `/entrar?voltar=<url pedida>`;
+  - `guestGuard`: com sessão, devolve o `UrlTree` de `/minhas-rotas`.
+- **Rotas** (`app.routes.ts` e `auth.routes.ts`): a raiz `/` passa a redirecionar para
+  `minhas-rotas`; `minhas-rotas` (e as filhas) ganha `canActivate: [authGuard]`; `entrar`
+  e `criar-conta` ganham `canActivate: [guestGuard]`. O coringa `**` continua levando ao
+  cadastro (`TODO #5`).
+- **Menu** (`AppShell` + `side-nav`): os links viram `computed` do `signedIn`. Sem sessão,
+  "Entrar" e "Criar conta"; com sessão, "Minhas rotas", "Publicar uma rota fixa" e o
+  botão "Sair". O `side-nav` continua sem Service: recebe por `input()` se mostra o
+  "Sair" e avisa o toque por `output()`; quem chama `AuthService.signOut()` e navega para
+  `/entrar` é o `AppShell`.
+- **Interceptor** (`core/auth/auth.interceptor.ts`): `authInterceptor`
+  (`HttpInterceptorFn`), registrado com `provideHttpClient(withInterceptors([...]))`.
+  Só age quando a URL começa com `environment.apiUrl`: espera a sessão ser lida
+  (`from(auth.whenReady())` + `switchMap`) e, havendo token, clona a requisição com
+  `Authorization: Bearer <accessToken>`. O ViaCEP passa sem cabeçalho.
+- **Cadastro:** `AuthService.signUp` passa a chamar `auth.signUp` com o e-mail
+  normalizado, a senha e `options.data.full_name`. O resultado:
+  - `user_already_exists` → `active` ("Este e-mail já tem conta");
+  - conta com sessão (verificação desligada) → o app encerra essa sessão
+    (`auth.signOut()`) e devolve `created-active` ("Conta criada. Agora é só entrar.");
+  - conta sem sessão (verificação ligada) → `created` (a mensagem de verificação de hoje);
+  - outro erro ou falha de rede → `failed`.
+- **Reenvio e `UsersService`:** o `resendVerification(email)` passa a chamar
+  `auth.resend({ type: 'signup', email })`. O `UsersService` deixa de ser usado pelo
+  cadastro e sai do código; a coleção `users` do `db.json` fica como está até a #20.
+- **Quem publica e de quem é a lista:** `route-form` e `my-routes` continuam lendo
+  `auth.currentUserId()`, agora a conta que entrou. As duas telas só abrem atrás do
+  `authGuard`; se a sessão sumir no meio (saída em outra aba), a gravação e a busca não
+  saem sem dono.
+- **Contrato com o json-server:** nenhuma coleção nova. O `driverId` de `fixed_routes`
+  passa a guardar o id da conta do Supabase (um UUID, nunca só dígitos, então o filtro do
+  json-server funciona — `architecture.md` §2). As rotas criadas testando pela tela não
+  entram em commit (`git restore db.json`).
+- **Quem faz:** Matheus, tarefas 1 a 7; Guilherme, tarefas 8 e 9. As tarefas são em
+  sequência na mesma branch: antes de começar a sua, cada um faz `git pull`.
+
+## Tarefas
+
+- [ ] **Tarefa 1 — Ler a sessão do Supabase no `AuthService`**
+  - Cobre: passo técnico (destrava CA1, CA7, CA12 e CA13)
+  - Teste primeiro: `auth.service.spec.ts` com o cliente falso. Sem sessão guardada,
+    `ready` fica `true` e `currentUserId` é `null`; com sessão guardada, `currentUserId` é o
+    `user.id` dela e `accessToken` é o token; o evento `SIGNED_OUT` zera os dois. Falha
+    antes porque o `AuthService` devolve sempre `sample-user` e não conhece o Supabase.
+  - Arquivos previstos: `apps/web/package.json`, `package-lock.json`,
+    `apps/web/src/environments/environment.ts`, `environment.development.ts`,
+    `core/auth/supabase.ts`, `core/auth/testing/fake-supabase.ts`, `core/auth/auth.service.ts`
+    e `.spec.ts`, e os `.spec.ts` que já injetam o `AuthService` (passam a usar o falso).
+
+- [ ] **Tarefa 2 — Publicar e listar como a conta que entrou**
+  - Cobre: CA13
+  - Teste primeiro: em `route-form.spec.ts`, com a sessão de uma conta `A`, a rota é
+    gravada com `driverId` `A`; em `my-routes.spec.ts`, a busca vai com `driverId` da conta
+    da sessão, e trocar a sessão para a conta `B` busca as rotas de `B`. Falha antes porque
+    o id vem fixo do `sample-user`.
+  - Arquivos previstos: `features/driver/route-form/route-form.ts` e `.spec.ts`,
+    `features/driver/my-routes/my-routes.ts` e `.spec.ts`, `features/search/route-detail/route-detail.spec.ts`
+    (o `sample-user` dos dados de teste).
+
+- [ ] **Tarefa 3 — Entrar com e-mail e senha**
+  - Cobre: CA1 (sem o menu), CA2, CA4, CA5, CA6
+  - Teste primeiro: `sign-in.spec.ts` com o cliente falso: botão desligado com campo em
+    branco; com e-mail e senha certos, chega em `/minhas-rotas`; com `invalid_credentials`,
+    vê "E-mail ou senha inválidos", continua em `/entrar`, o e-mail fica e a senha some;
+    enquanto a resposta não chega, "Entrando…" e um só pedido; com falha de rede, "Não foi
+    possível entrar agora. Tente de novo." e os campos preservados. Em
+    `auth.service.spec.ts`, a tradução de cada `error.code`. Falha antes porque não existe
+    tela nem `signIn`.
+  - Arquivos previstos: `features/auth/sign-in/sign-in.ts`, `.html` e `.spec.ts`,
+    `features/auth/auth.routes.ts`, `core/auth/auth.service.ts` e `.spec.ts`.
+
+- [ ] **Tarefa 4 — Avisar a conta pendente ao entrar**
+  - Cobre: CA3
+  - Teste primeiro: em `sign-in.spec.ts`, com `email_not_confirmed`, aparece "Sua conta
+    ainda não foi verificada. Abra o link que enviamos para o seu e-mail." com o botão
+    "Reenviar e-mail de verificação"; tocar nele chama o reenvio para o e-mail digitado e
+    mostra "E-mail reenviado". Falha antes porque a tela trata `unverified` como erro
+    genérico.
+  - Arquivos previstos: `features/auth/sign-in/sign-in.ts`, `.html` e `.spec.ts`,
+    `core/auth/auth.service.ts` e `.spec.ts` (o reenvio pelo Supabase).
+
+- [ ] **Tarefa 5 — Guardar as telas que pedem conta**
+  - Cobre: CA7, CA9, CA11
+  - Teste primeiro: `auth.guards.spec.ts` e `app.spec.ts` com o cliente falso. Sem sessão,
+    abrir `/minhas-rotas/nova` leva a `/entrar?voltar=%2Fminhas-rotas%2Fnova`, e entrar
+    leva de volta a `/minhas-rotas/nova`; a raiz `/` leva a `/entrar` e, depois de entrar,
+    a `/minhas-rotas`. Com sessão, `/entrar` e `/criar-conta` levam a `/minhas-rotas`. Com
+    a sessão guardada que só chega depois (o `INITIAL_SESSION` atrasado), abrir
+    `/minhas-rotas` espera e fica em `/minhas-rotas`, sem passar por `/entrar`. Falha antes
+    porque nenhuma rota tem guard.
+  - Arquivos previstos: `core/auth/auth.guards.ts` e `.spec.ts`, `app.routes.ts`,
+    `app.spec.ts`, `features/auth/auth.routes.ts`.
+
+- [ ] **Tarefa 6 — Recusar a volta para fora do app**
+  - Cobre: CA10
+  - Teste primeiro: `safe-return-url.spec.ts` com `/minhas-rotas/nova` (aceita),
+    `https://exemplo.com`, `//exemplo.com`, `/\exemplo.com`, vazio e ausente (todos viram
+    `/minhas-rotas`); em `sign-in.spec.ts`, entrar com `voltar=//exemplo.com` chega em
+    `/minhas-rotas`. Falha antes porque a tela usa o `voltar` como veio.
+  - Arquivos previstos: `core/auth/safe-return-url.ts` e `.spec.ts`,
+    `features/auth/sign-in/sign-in.ts` e `.spec.ts`.
+
+- [ ] **Tarefa 7 — Criar a conta no Supabase Auth**
+  - Cobre: CA14, CA15
+  - Teste primeiro: em `auth.service.spec.ts` e `sign-up.spec.ts` com o cliente falso:
+    cadastro válido chama `auth.signUp` com o e-mail normalizado e o `full_name`, sem
+    nenhuma requisição a `/users`; com sessão na resposta, a sessão é encerrada e a tela
+    mostra "Conta criada. Agora é só entrar." com o link "Entrar"; sem sessão, a mensagem
+    de verificação de hoje; com `user_already_exists`, "Este e-mail já tem conta" com o
+    link "Entrar"; com falha, a mensagem de hoje. Falha antes porque o cadastro grava na
+    coleção `users` do json-server.
+  - Arquivos previstos: `core/auth/auth.service.ts` e `.spec.ts`,
+    `features/auth/sign-up/sign-up.ts`, `.html` e `.spec.ts`, `core/data/users.service.ts`
+    (sai), `core/models/user.ts`.
+
+- [ ] **Tarefa 8 — Sair, e o menu de quem entrou** _(Guilherme)_
+  - Cobre: CA1 (o menu), CA8
+  - Teste primeiro: `app-shell.spec.ts` e `side-nav.spec.ts` com o cliente falso. Sem
+    sessão, o menu tem "Entrar" e "Criar conta"; com sessão, "Minhas rotas", "Publicar uma
+    rota fixa" e "Sair"; tocar em "Sair" chama o `signOut`, leva a `/entrar` e o menu volta
+    ao de quem não entrou; depois disso, abrir `/minhas-rotas` leva a `/entrar`. Falha
+    antes porque o menu é fixo e não existe "Sair".
+  - Arquivos previstos: `core/layout/app-shell/app-shell.ts`, `.html` e `.spec.ts`,
+    `core/layout/side-nav/side-nav.ts`, `.html` e `.spec.ts`, `core/auth/auth.service.ts` e
+    `.spec.ts` (o `signOut`).
+
+- [ ] **Tarefa 9 — Pôr o token em cada requisição** _(Guilherme)_
+  - Cobre: CA12
+  - Teste primeiro: `auth.interceptor.spec.ts` com `HttpTestingController` e o cliente
+    falso. Com sessão, a requisição a `${environment.apiUrl}/fixed_routes` sai com
+    `Authorization: Bearer <token>`; sem sessão, sai sem o cabeçalho; a requisição ao
+    ViaCEP nunca leva o cabeçalho; com a sessão ainda sendo lida, a requisição espera e sai
+    com o token. Falha antes porque não existe interceptor.
+  - Arquivos previstos: `core/auth/auth.interceptor.ts` e `.spec.ts`, `app.config.ts`.
+
+## Critérios sem tarefa
+
+-
