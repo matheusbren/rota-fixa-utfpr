@@ -1,0 +1,73 @@
+import { Component, computed, effect, inject, signal } from '@angular/core';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Router } from '@angular/router';
+import { exhaustMap, filter, startWith } from 'rxjs';
+import { AuthService } from '../../../core/auth/auth.service';
+import { FormField } from '../../../shared/ui/form-field/form-field';
+
+interface Credentials {
+  email: string;
+  password: string;
+}
+
+@Component({
+  selector: 'app-sign-in',
+  imports: [ReactiveFormsModule, FormField],
+  templateUrl: './sign-in.html',
+  host: { class: 'mx-auto flex w-full max-w-md flex-col gap-6' },
+})
+export class SignIn {
+  private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+
+  // Com o e-mail ou a senha em branco, o botão fica desabilitado (CA4). O espaço das pontas do
+  // e-mail o próprio <input type="email"> tira, e o AuthService normaliza o resto.
+  protected readonly form = inject(FormBuilder).nonNullable.group({
+    email: ['', Validators.required],
+    password: ['', Validators.required],
+  });
+
+  // Cada confirmação vira um envio; o resultado volta como signal (architecture.md §2.1). O
+  // `exhaustMap` ignora o toque que chega com um envio em andamento: um pedido só (CA5).
+  private readonly submission = signal<Credentials | undefined>(undefined);
+
+  // Todo envio começa sem resultado, inclusive a nova tentativa depois de uma falha (CA6): assim o
+  // `submitting` também vale para ela, e o aviso anterior some.
+  protected readonly result = toSignal(
+    toObservable(this.submission).pipe(
+      filter((credentials) => credentials !== undefined),
+      exhaustMap(({ email, password }) =>
+        this.auth.signIn(email, password).pipe(startWith(undefined)),
+      ),
+    ),
+  );
+
+  // Do toque até "Minhas rotas" abrir, o botão mostra "Entrando…" e fica bloqueado (CA5). A entrada
+  // que deu certo continua bloqueando: a navegação ainda está em andamento.
+  protected readonly submitting = computed(() => {
+    const result = this.result();
+    return this.submission() !== undefined && (result === undefined || result === 'signed-in');
+  });
+
+  constructor() {
+    // TODO #2: quem entra chega em "Minhas rotas"; a Tarefa 6 leva de volta à tela pedida (`voltar`,
+    // CA9 e CA10).
+    effect(() => {
+      if (this.result() === 'signed-in') {
+        this.router.navigateByUrl('/minhas-rotas');
+      }
+    });
+
+    // E-mail ou senha errados: o e-mail fica, a senha é apagada (CA2).
+    effect(() => {
+      if (this.result() === 'invalid') {
+        this.form.controls.password.reset();
+      }
+    });
+  }
+
+  protected submit(): void {
+    this.submission.set(this.form.getRawValue());
+  }
+}

@@ -1,0 +1,170 @@
+import { Component } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import type { MockInstance } from 'vitest';
+import {
+  FakeSignInAnswer,
+  FakeSupabase,
+  fakeAuthError,
+  fakeNetworkError,
+  fakeSession,
+} from '../../../core/auth/testing/fake-supabase';
+import { authRoutes } from '../auth.routes';
+
+// Uma feature não importa outra: "Minhas rotas" é de mentira, só para o teste ver aonde chega.
+@Component({ selector: 'app-fake-my-routes', template: '<h1>Minhas rotas</h1>' })
+class FakeMyRoutes {}
+
+describe('SignIn', () => {
+  let harness: RouterTestingHarness;
+  let router: Router;
+  let supabase: FakeSupabase;
+  let signInWithPassword: MockInstance<FakeSupabase['auth']['signInWithPassword']>;
+  let page: HTMLElement;
+
+  // A tela abre pelo endereço `/entrar`, com as rotas de auth de verdade. O cliente do Supabase é
+  // o falso, sem ninguém dentro (o padrão de todos os testes, `test-providers.ts`), e responde às
+  // entradas como o teste escolher; sem escolha, a resposta não chega.
+  beforeEach(async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([...authRoutes, { path: 'minhas-rotas', component: FakeMyRoutes }]),
+      ],
+    });
+    supabase = TestBed.inject(FakeSupabase);
+    signInWithPassword = vi.spyOn(supabase.auth, 'signInWithPassword');
+    router = TestBed.inject(Router);
+    harness = await RouterTestingHarness.create('/entrar');
+    page = harness.fixture.nativeElement as HTMLElement;
+  });
+
+  // O campo é achado pelo rótulo, como a pessoa o enxerga na tela.
+  function field(label: string): HTMLInputElement {
+    const control = Array.from(page.querySelectorAll('label')).find(
+      (element) => element.textContent?.trim() === label,
+    )?.control;
+    expect(control, `campo "${label}"`).toBeInstanceOf(HTMLInputElement);
+    return control as HTMLInputElement;
+  }
+
+  function button(label: string): HTMLButtonElement | undefined {
+    return Array.from(page.querySelectorAll('button')).find(
+      (element) => element.textContent?.trim() === label,
+    );
+  }
+
+  async function fillIn(label: string, value: string): Promise<void> {
+    const input = field(label);
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    await harness.fixture.whenStable();
+  }
+
+  // A resposta do Supabase (aqui, do falso) chega por uma Promise que o Angular não acompanha: o
+  // `whenStable` sozinho não espera por ela. O `setTimeout` deixa a resposta chegar, e o
+  // `whenStable` seguinte desenha a tela e termina a navegação.
+  async function tap(element: HTMLElement | undefined): Promise<void> {
+    expect(element).toBeDefined();
+    element?.click();
+    await harness.fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve));
+    await harness.fixture.whenStable();
+  }
+
+  async function signInAs(email: string, password: string): Promise<void> {
+    await fillIn('E-mail institucional', email);
+    await fillIn('Senha', password);
+    await tap(button('Entrar'));
+  }
+
+  function alertText(): string | undefined {
+    return page.querySelector('[role="alert"]')?.textContent?.trim();
+  }
+
+  it('abre a tela de entrar em /entrar', () => {
+    expect(page.querySelector('h1')?.textContent?.trim()).toBe('Entrar');
+  });
+
+  // CA4
+  it.each([
+    ['o e-mail', '', 'carona2026'],
+    ['a senha', 'ana@utfpr.edu.br', ''],
+    ['os dois', '', ''],
+  ])('desabilita "Entrar" com %s em branco e não envia nada', async (_, email, password) => {
+    await fillIn('E-mail institucional', email);
+    await fillIn('Senha', password);
+
+    expect(button('Entrar')?.disabled).toBe(true);
+
+    await tap(button('Entrar'));
+    expect(signInWithPassword).not.toHaveBeenCalled();
+  });
+
+  // CA1, sem o menu (Tarefa 8). CA4: as maiúsculas do e-mail não contam.
+  it('com o e-mail e a senha certos, entra e chega em "Minhas rotas"', async () => {
+    supabase.answerSignIn({ session: fakeSession('conta-da-ana') });
+
+    await signInAs('Ana@UTFPR.edu.br', 'carona2026');
+
+    expect(signInWithPassword).toHaveBeenCalledExactlyOnceWith({
+      email: 'ana@utfpr.edu.br',
+      password: 'carona2026',
+    });
+    expect(router.url).toBe('/minhas-rotas');
+    expect(page.querySelector('h1')?.textContent?.trim()).toBe('Minhas rotas');
+  });
+
+  // CA2: a mesma frase para a senha errada e para o e-mail sem conta. O Supabase Auth devolve o
+  // mesmo `invalid_credentials` nos dois casos.
+  it('com e-mail ou senha errados, avisa sem dizer qual, fica em /entrar, guarda o e-mail e apaga a senha', async () => {
+    supabase.answerSignIn({ error: fakeAuthError('invalid_credentials') });
+
+    await signInAs('ana@utfpr.edu.br', 'senha-errada1');
+
+    expect(alertText()).toBe('E-mail ou senha inválidos');
+    expect(router.url).toBe('/entrar');
+    expect(field('E-mail institucional').value).toBe('ana@utfpr.edu.br');
+    expect(field('Senha').value).toBe('');
+  });
+
+  // CA5: a resposta ainda não chegou (sem resposta escolhida, o falso não responde).
+  it('mostra "Entrando…" e bloqueia o botão enquanto espera, sem fazer um segundo pedido', async () => {
+    await fillIn('E-mail institucional', 'ana@utfpr.edu.br');
+    await fillIn('Senha', 'carona2026');
+    // O botão é guardado antes do toque, porque o rótulo dele muda durante a espera.
+    const submitButton = button('Entrar');
+    await tap(submitButton);
+
+    expect(submitButton?.disabled, 'botão bloqueado').toBe(true);
+    expect(submitButton?.textContent?.trim()).toBe('Entrando…');
+
+    await tap(submitButton);
+    expect(signInWithPassword).toHaveBeenCalledTimes(1);
+  });
+
+  // CA6: a conexão cai antes da resposta, ou o servidor falha.
+  it.each<[string, FakeSignInAnswer]>([
+    ['sem conexão', { error: fakeNetworkError() }],
+    ['com erro do servidor', { error: fakeAuthError('unexpected_failure', 500) }],
+  ])('avisa que não entrou %s, mantém os campos e deixa confirmar de novo', async (_, answer) => {
+    supabase.answerSignIn(answer);
+
+    await signInAs('ana@utfpr.edu.br', 'carona2026');
+
+    expect(alertText()).toBe('Não foi possível entrar agora. Tente de novo.');
+    expect(router.url).toBe('/entrar');
+    expect(field('E-mail institucional').value).toBe('ana@utfpr.edu.br');
+    expect(field('Senha').value).toBe('carona2026');
+
+    supabase.answerSignIn({ session: fakeSession('conta-da-ana') });
+    await tap(button('Entrar'));
+
+    expect(signInWithPassword).toHaveBeenCalledTimes(2);
+    expect(signInWithPassword).toHaveBeenLastCalledWith({
+      email: 'ana@utfpr.edu.br',
+      password: 'carona2026',
+    });
+    expect(router.url).toBe('/minhas-rotas');
+  });
+});

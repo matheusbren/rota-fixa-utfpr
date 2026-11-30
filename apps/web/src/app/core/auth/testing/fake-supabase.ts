@@ -1,13 +1,23 @@
 import { Provider } from '@angular/core';
-import { AuthChangeEvent, Session, SupabaseClient, Subscription } from '@supabase/supabase-js';
-import { SUPABASE } from '../supabase';
+import {
+  AuthApiError,
+  AuthChangeEvent,
+  AuthError,
+  AuthRetryableFetchError,
+  Session,
+  Subscription,
+} from '@supabase/supabase-js';
+import { SUPABASE, SupabaseAuth } from '../supabase';
 
 type AuthListener = (event: AuthChangeEvent, session: Session | null) => void;
 
-// O pedaço do `auth` do cliente de verdade que o falso imita, com as mesmas assinaturas do SDK.
-// Cada tarefa acrescenta aqui o método de que passa a precisar (`signInWithPassword`, `signUp`,
-// `signOut`, `resend`), com a resposta escolhida pelo teste.
-type FakeAuth = Pick<SupabaseClient['auth'], 'onAuthStateChange'>;
+// Como a entrada com e-mail e senha (`signInWithPassword`) responde, escolhido pelo teste.
+export type FakeSignInAnswer =
+  // A senha confere: a resposta traz a sessão nova.
+  | { session: Session }
+  // O Supabase Auth recusou a entrada, ou a conexão caiu antes da resposta: como o SDK, o falso
+  // devolve o erro na resposta, sem lançar (`fakeAuthError`, `fakeNetworkError`).
+  | { error: AuthError };
 
 export interface FakeSupabaseOptions {
   // A sessão guardada no navegador quando o app abre. Sem ela, ninguém entrou.
@@ -20,19 +30,23 @@ export interface FakeSupabaseOptions {
 // O cliente do Supabase de mentira: nenhum teste fala com o Supabase de verdade (plano da US02).
 // Como o de verdade, ele entrega a cada inscrito do `onAuthStateChange` o `INITIAL_SESSION`, com a
 // sessão guardada, depois de a ler (aqui, logo em seguida, fora da própria chamada); os outros
-// eventos o teste dispara com `emit`.
-export class FakeSupabase {
+// eventos o teste dispara com `emit`. Ele implementa o mesmo pedaço do cliente que o app usa
+// (`SupabaseAuth`), com as assinaturas do SDK: o método que faltar aqui é erro de compilação.
+export class FakeSupabase implements SupabaseAuth {
   private session: Session | null;
   private initialSessionRead: boolean;
   private readonly listeners = new Set<AuthListener>();
   private readonly waitingInitialSession = new Set<AuthListener>();
+  // A resposta das entradas, escolhida pelo teste com `answerSignIn`. Sem ela, a resposta não
+  // chega, como numa conexão que não responde.
+  private signInAnswer: FakeSignInAnswer | undefined;
 
   constructor({ session = null, delayInitialSession = false }: FakeSupabaseOptions = {}) {
     this.session = session;
     this.initialSessionRead = !delayInitialSession;
   }
 
-  readonly auth: FakeAuth = {
+  readonly auth: SupabaseAuth['auth'] = {
     onAuthStateChange: (callback: AuthListener) => {
       this.listeners.add(callback);
       if (this.initialSessionRead) {
@@ -54,7 +68,27 @@ export class FakeSupabase {
       };
       return { data: { subscription } };
     },
+
+    // A resposta chega depois da chamada, como a da rede. Com a senha certa, o falso guarda a sessão
+    // e a anuncia (`SIGNED_IN`) antes de responder, na mesma ordem do SDK.
+    signInWithPassword: async () => {
+      await Promise.resolve();
+      const answer = this.signInAnswer;
+      if (answer === undefined) {
+        return new Promise<never>(() => undefined);
+      }
+      if ('error' in answer) {
+        return { data: { user: null, session: null }, error: answer.error };
+      }
+      this.emit('SIGNED_IN', answer.session);
+      return { data: { user: answer.session.user, session: answer.session }, error: null };
+    },
   };
+
+  // Escolhe como as próximas entradas respondem.
+  answerSignIn(answer: FakeSignInAnswer): void {
+    this.signInAnswer = answer;
+  }
 
   // A sessão guardada acabou de ser lida: quem estava esperando recebe o `INITIAL_SESSION`.
   emitInitialSession(): void {
@@ -99,4 +133,16 @@ export function fakeSession(userId: string, accessToken = `token-de-${userId}`):
       created_at: '2026-11-30T12:00:00.000Z',
     },
   };
+}
+
+// Um erro do Supabase Auth com o `code` que ele manda (`invalid_credentials`,
+// `email_not_confirmed`…). A mensagem é de mentira: o app traduz pelo `code`, nunca pela `message`
+// (architecture.md §2.1).
+export function fakeAuthError(code: string, status = 400): AuthError {
+  return new AuthApiError(`Erro de mentira (${code})`, status, code);
+}
+
+// A conexão caiu antes da resposta: o SDK devolve um erro sem `code`, com o status 0.
+export function fakeNetworkError(): AuthError {
+  return new AuthRetryableFetchError('Failed to fetch', 0);
 }

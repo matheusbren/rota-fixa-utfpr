@@ -1,6 +1,6 @@
 import { DestroyRef, Service, computed, inject, signal } from '@angular/core';
-import { Session } from '@supabase/supabase-js';
-import { Observable, catchError, map, of, switchMap } from 'rxjs';
+import { AuthError, Session } from '@supabase/supabase-js';
+import { Observable, catchError, defer, map, of, switchMap } from 'rxjs';
 import { normalizeEmail } from '../../shared/validators/institutional-email';
 import { UsersService } from '../data/users.service';
 import { SUPABASE } from './supabase';
@@ -12,6 +12,26 @@ export interface SignUpData {
 }
 
 export type SignUpResult = 'created' | 'active' | 'pending' | 'failed';
+
+export type SignInResult = 'signed-in' | 'invalid' | 'unverified' | 'failed';
+
+// O que a resposta da entrada quer dizer para a tela, pelo `error.code` do Supabase Auth e nunca
+// pela `message`, que vem em inglês (architecture.md §2.1). A senha errada e o e-mail sem conta
+// chegam com o mesmo `invalid_credentials` (US02, CA2). Qualquer outro erro, inclusive a conexão
+// que cai (que chega sem `code`), é uma falha só (CA6).
+function signInResultOf(error: AuthError | null): SignInResult {
+  if (error === null) {
+    return 'signed-in';
+  }
+  switch (error.code) {
+    case 'invalid_credentials':
+      return 'invalid';
+    case 'email_not_confirmed':
+      return 'unverified';
+    default:
+      return 'failed';
+  }
+}
 
 @Service()
 export class AuthService {
@@ -49,6 +69,19 @@ export class AuthService {
   // Resolve quando a sessão guardada já foi lida, para quem precisa decidir com ela (US02, CA7).
   whenReady(): Promise<void> {
     return this.readyPromise;
+  }
+
+  // Entra com o e-mail normalizado, como no cadastro (US02, CA4). Com a senha certa, o SDK guarda a
+  // sessão e a anuncia pelo `onAuthStateChange` antes de responder: quando o `signed-in` chega, a
+  // conta já está na sessão. A tela recebe só o resultado, nunca o erro técnico; o erro que o SDK
+  // lança, em vez de devolver, também vira `failed`.
+  signIn(email: string, password: string): Observable<SignInResult> {
+    return defer(() =>
+      this.supabase.auth.signInWithPassword({ email: normalizeEmail(email), password }),
+    ).pipe(
+      map(({ error }) => signInResultOf(error)),
+      catchError(() => of<SignInResult>('failed')),
+    );
   }
 
   // Antes de gravar, procura o e-mail: se ele já tem conta, ativa (CA6) ou pendente de

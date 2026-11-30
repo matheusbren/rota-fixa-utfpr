@@ -1,11 +1,15 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { AuthService } from './auth.service';
+import { AuthService, SignInResult } from './auth.service';
 import {
+  FakeSignInAnswer,
   FakeSupabase,
   FakeSupabaseOptions,
+  fakeAuthError,
+  fakeNetworkError,
   fakeSession,
   provideFakeSupabase,
 } from './testing/fake-supabase';
@@ -88,6 +92,69 @@ describe('AuthService', () => {
       expect(auth.accessToken).not.toHaveProperty('set');
       expect(auth.signedIn).not.toHaveProperty('set');
       expect(auth.ready).not.toHaveProperty('set');
+    });
+  });
+
+  // US02: a entrada passa pelo Supabase Auth, e a tela recebe só o resultado, nunca o erro técnico
+  // (architecture.md §2.1).
+  describe('a entrada', () => {
+    let auth: AuthService;
+    let supabase: FakeSupabase;
+
+    beforeEach(async () => {
+      auth = setUp();
+      supabase = TestBed.inject(FakeSupabase);
+      await auth.whenReady();
+    });
+
+    // CA4: maiúsculas e espaços nas pontas do e-mail não contam, como no cadastro. Chama o service
+    // direto porque o <input type="email"> da tela já tira os espaços sozinho.
+    it('entra com o e-mail sem os espaços das pontas e em minúsculas, e a conta fica na sessão', async () => {
+      const signInWithPassword = vi.spyOn(supabase.auth, 'signInWithPassword');
+      supabase.answerSignIn({ session: fakeSession('conta-da-ana', 'token-da-ana') });
+
+      const result = await firstValueFrom(auth.signIn('  Ana@UTFPR.edu.br ', 'carona2026'));
+
+      expect(signInWithPassword).toHaveBeenCalledExactlyOnceWith({
+        email: 'ana@utfpr.edu.br',
+        password: 'carona2026',
+      });
+      expect(result).toBe('signed-in');
+      expect(auth.currentUserId()).toBe('conta-da-ana');
+      expect(auth.accessToken()).toBe('token-da-ana');
+    });
+
+    // A tradução é pelo `error.code`, nunca pela `message`, que vem em inglês.
+    it.each<[string, SignInResult, FakeSignInAnswer]>([
+      [
+        'a senha errada ou o e-mail sem conta',
+        'invalid',
+        { error: fakeAuthError('invalid_credentials') },
+      ],
+      ['a conta pendente', 'unverified', { error: fakeAuthError('email_not_confirmed') }],
+      ['o servidor que falha', 'failed', { error: fakeAuthError('unexpected_failure', 500) }],
+      [
+        'o excesso de tentativas',
+        'failed',
+        { error: fakeAuthError('over_request_rate_limit', 429) },
+      ],
+      ['a conexão que cai', 'failed', { error: fakeNetworkError() }],
+    ])('traduz %s em `%s`', async (_, expected, answer) => {
+      supabase.answerSignIn(answer);
+
+      const result = await firstValueFrom(auth.signIn('ana@utfpr.edu.br', 'carona2026'));
+
+      expect(result).toBe(expected);
+      expect(auth.signedIn()).toBe(false);
+    });
+
+    // Um erro que o SDK não conhece ele lança, em vez de devolver na resposta.
+    it('traduz o erro lançado pelo cliente em `failed`', async () => {
+      vi.spyOn(supabase.auth, 'signInWithPassword').mockRejectedValue(new TypeError('falhou'));
+
+      const result = await firstValueFrom(auth.signIn('ana@utfpr.edu.br', 'carona2026'));
+
+      expect(result).toBe('failed');
     });
   });
 

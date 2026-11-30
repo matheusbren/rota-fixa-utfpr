@@ -105,7 +105,7 @@
     (o `sample-user` dos dados de teste), `apps/web/angular.json` e o arquivo de providers
     dos testes.
 
-- [ ] **Tarefa 3 — Entrar com e-mail e senha**
+- [x] **Tarefa 3 — Entrar com e-mail e senha**
   - Cobre: CA1 (sem o menu), CA2, CA4, CA5, CA6
   - Teste primeiro: `sign-in.spec.ts` com o cliente falso: botão desligado com campo em
     branco; com e-mail e senha certos, chega em `/minhas-rotas`; com `invalid_credentials`,
@@ -138,9 +138,16 @@
     a `/minhas-rotas`. Com sessão, `/entrar` e `/criar-conta` levam a `/minhas-rotas`. Com
     a sessão guardada que só chega depois (o `INITIAL_SESSION` atrasado), abrir
     `/minhas-rotas` espera e fica em `/minhas-rotas`, sem passar por `/entrar`. Falha antes
-    porque nenhuma rota tem guard.
+    porque nenhuma rota tem guard. Para o "entrar leva de volta", a tela de entrar recebe o
+    `voltar` (`input()`, pelo `withComponentInputBinding()`) e navega para ele como veio; sem
+    `voltar`, para `/minhas-rotas` (a recusa de endereço de fora é da Tarefa 6). E o
+    `signIn` espera o `whenReady()` antes de chamar o Supabase, para o `signed-in` nunca
+    chegar com a sessão ainda não lida (sugestão 1 da revisão da Tarefa 3): em
+    `auth.service.spec.ts`, com o `INITIAL_SESSION` atrasado, o pedido de entrada só sai
+    depois dele.
   - Arquivos previstos: `core/auth/auth.guards.ts` e `.spec.ts`, `app.routes.ts`,
-    `app.spec.ts`, `features/auth/auth.routes.ts`.
+    `app.spec.ts`, `features/auth/auth.routes.ts`, `features/auth/sign-in/sign-in.ts` e
+    `.spec.ts`, `core/auth/auth.service.ts` e `.spec.ts` (destinos da revisão da Tarefa 3).
 
 - [ ] **Tarefa 6 — Recusar a volta para fora do app**
   - Cobre: CA10
