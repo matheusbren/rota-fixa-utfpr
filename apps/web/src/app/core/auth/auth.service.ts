@@ -1,7 +1,9 @@
-import { Service, inject, signal } from '@angular/core';
+import { DestroyRef, Service, computed, inject, signal } from '@angular/core';
+import { Session } from '@supabase/supabase-js';
 import { Observable, catchError, map, of, switchMap } from 'rxjs';
 import { normalizeEmail } from '../../shared/validators/institutional-email';
 import { UsersService } from '../data/users.service';
+import { SUPABASE } from './supabase';
 
 export interface SignUpData {
   fullName: string;
@@ -14,14 +16,40 @@ export type SignUpResult = 'created' | 'active' | 'pending' | 'failed';
 @Service()
 export class AuthService {
   private readonly users = inject(UsersService);
+  private readonly supabase = inject(SUPABASE);
 
-  // TODO #2: sem entrar e sair, a pessoa da sessão é sempre a pessoa de exemplo gravada em `users`
-  // no db.json: é ela quem publica as rotas e de quem são as "Minhas rotas" (spec da US04, "Assume
-  // que"). A sessão real nasce com a US02, que passa a trocar este id ao entrar e ao sair.
-  private readonly userId = signal('sample-user');
+  // A sessão de quem entrou, ou `null`. Quem a guarda no navegador e a renova é o próprio SDK; aqui
+  // ela só muda pelo `onAuthStateChange` (architecture.md §2.1).
+  private readonly session = signal<Session | null>(null);
+  private readonly sessionRead = signal(false);
+  private markReady: () => void = () => undefined;
+  private readonly readyPromise = new Promise<void>((resolve) => (this.markReady = resolve));
 
-  // Só o AuthService troca a pessoa da sessão; as telas apenas a leem (architecture.md §2.1).
-  readonly currentUserId = this.userId.asReadonly();
+  // Só o AuthService troca a sessão; os guards, o interceptor e as telas apenas a leem
+  // (architecture.md §2.1).
+  readonly currentUserId = computed(() => this.session()?.user.id ?? null);
+  readonly accessToken = computed(() => this.session()?.access_token ?? null);
+  readonly signedIn = computed(() => this.session() !== null);
+  // A sessão guardada no navegador já foi lida: antes disso, `signedIn` ainda não diz nada
+  // (US02, CA7).
+  readonly ready = this.sessionRead.asReadonly();
+
+  constructor() {
+    // O primeiro evento é o `INITIAL_SESSION`, com a sessão guardada (ou `null`); depois vêm a
+    // entrada, a saída e a renovação do token. O callback só guarda a sessão: chamar o Supabase de
+    // dentro dele pode travar o SDK.
+    const { data } = this.supabase.auth.onAuthStateChange((_event, session) => {
+      this.session.set(session);
+      this.sessionRead.set(true);
+      this.markReady();
+    });
+    inject(DestroyRef).onDestroy(() => data.subscription.unsubscribe());
+  }
+
+  // Resolve quando a sessão guardada já foi lida, para quem precisa decidir com ela (US02, CA7).
+  whenReady(): Promise<void> {
+    return this.readyPromise;
+  }
 
   // Antes de gravar, procura o e-mail: se ele já tem conta, ativa (CA6) ou pendente de
   // verificação (CA7), nenhuma outra é criada.

@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { App } from './app';
 import { routes } from './app.routes';
+import { provideFakeSupabase } from './core/auth/testing/fake-supabase';
 
 // `b` vem depois de `a` no documento, e nenhum dos dois está dentro do outro.
 function comesAfter(a: Element, b: Element): boolean {
@@ -9,9 +10,10 @@ function comesAfter(a: Element, b: Element): boolean {
 }
 
 describe('App', () => {
+  // A tela de cadastro usa o AuthService: o cliente do Supabase é o falso, sem ninguém dentro.
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [provideRouter(routes)],
+      providers: [provideRouter(routes), provideFakeSupabase()],
     });
   });
 

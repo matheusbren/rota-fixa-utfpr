@@ -9,6 +9,7 @@ import { Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { environment } from '../../../../environments/environment';
 import { appConfig } from '../../../app.config';
+import { fakeSession, provideFakeSupabase } from '../../../core/auth/testing/fake-supabase';
 
 // Os 13 câmpus da UTFPR, como o servidor os devolve.
 const CAMPUS_NAMES = [
@@ -131,9 +132,14 @@ describe('RouteForm', () => {
   // do envio (CA9). O teste faz o papel do servidor. Na tela da rota, as "Próximas viagens" só são
   // desenhadas quando a pessoa desce até elas (`@defer (on viewport)`), e o jsdom não sabe o que
   // está na tela (não tem `IntersectionObserver`): aqui ninguém desce, e o bloco fica fechado.
+  // O cliente do Supabase é o falso, com a sessão guardada da pessoa de exemplo, quem publica.
   async function openApp(): Promise<void> {
     TestBed.configureTestingModule({
-      providers: [...appConfig.providers, provideHttpClientTesting()],
+      providers: [
+        ...appConfig.providers,
+        provideHttpClientTesting(),
+        provideFakeSupabase({ session: fakeSession('sample-user') }),
+      ],
       deferBlockBehavior: DeferBlockBehavior.Manual,
     });
     httpTesting = TestBed.inject(HttpTestingController);

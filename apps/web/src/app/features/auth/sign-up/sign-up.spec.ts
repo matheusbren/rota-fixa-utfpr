@@ -8,6 +8,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { environment } from '../../../../environments/environment';
 import { AuthService } from '../../../core/auth/auth.service';
+import { provideFakeSupabase } from '../../../core/auth/testing/fake-supabase';
 import { SignUp } from './sign-up';
 
 describe('SignUp', () => {
@@ -15,9 +16,15 @@ describe('SignUp', () => {
   let httpTesting: HttpTestingController;
   let page: HTMLElement;
 
+  // O cliente do Supabase é o falso, sem ninguém dentro: nenhum teste fala com o de verdade.
   beforeEach(async () => {
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        provideFakeSupabase(),
+      ],
     });
     httpTesting = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(SignUp);

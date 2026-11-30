@@ -50,7 +50,7 @@
   botão "Sair". O `side-nav` continua sem Service: recebe por `input()` se mostra o
   "Sair" e avisa o toque por `output()`; quem chama `AuthService.signOut()` e navega para
   `/entrar` é o `AppShell`.
-- **Interceptor** (`core/auth/auth.interceptor.ts`): `authInterceptor`
+- **Interceptor** (`core/http/auth.interceptor.ts`, a pasta da §3 do `architecture.md`): `authInterceptor`
   (`HttpInterceptorFn`), registrado com `provideHttpClient(withInterceptors([...]))`.
   Só age quando a URL começa com `environment.apiUrl`: espera a sessão ser lida
   (`from(auth.whenReady())` + `switchMap`) e, havendo token, clona a requisição com
@@ -78,7 +78,7 @@
 
 ## Tarefas
 
-- [ ] **Tarefa 1 — Ler a sessão do Supabase no `AuthService`**
+- [x] **Tarefa 1 — Ler a sessão do Supabase no `AuthService`**
   - Cobre: passo técnico (destrava CA1, CA7, CA12 e CA13)
   - Teste primeiro: `auth.service.spec.ts` com o cliente falso. Sem sessão guardada,
     `ready` fica `true` e `currentUserId` é `null`; com sessão guardada, `currentUserId` é o
@@ -93,11 +93,17 @@
   - Cobre: CA13
   - Teste primeiro: em `route-form.spec.ts`, com a sessão de uma conta `A`, a rota é
     gravada com `driverId` `A`; em `my-routes.spec.ts`, a busca vai com `driverId` da conta
-    da sessão, e trocar a sessão para a conta `B` busca as rotas de `B`. Falha antes porque
-    o id vem fixo do `sample-user`.
+    da sessão, e trocar a sessão para a conta `B` busca as rotas de `B`. Sem sessão
+    (`SIGNED_OUT`), nenhuma busca e nenhuma gravação saem (`expectNone`) — sugestão 2 da
+    revisão da Tarefa 1. E o cliente falso passa a ser o **padrão de todos os testes**
+    (`providersFile` do `angular.json`), com cada spec ainda escolhendo a sua sessão — um
+    teste sem `provideFakeSupabase` que confere que o `SUPABASE` é o falso falha antes
+    (sugestão 4). Depois da Tarefa 1 o id já vem da sessão, então os testes de `A` e `B`
+    podem passar de primeira; o RED desta tarefa vem do padrão dos testes.
   - Arquivos previstos: `features/driver/route-form/route-form.ts` e `.spec.ts`,
     `features/driver/my-routes/my-routes.ts` e `.spec.ts`, `features/search/route-detail/route-detail.spec.ts`
-    (o `sample-user` dos dados de teste).
+    (o `sample-user` dos dados de teste), `apps/web/angular.json` e o arquivo de providers
+    dos testes.
 
 - [ ] **Tarefa 3 — Entrar com e-mail e senha**
   - Cobre: CA1 (sem o menu), CA2, CA4, CA5, CA6
@@ -107,9 +113,12 @@
     enquanto a resposta não chega, "Entrando…" e um só pedido; com falha de rede, "Não foi
     possível entrar agora. Tente de novo." e os campos preservados. Em
     `auth.service.spec.ts`, a tradução de cada `error.code`. Falha antes porque não existe
-    tela nem `signIn`.
+    tela nem `signIn`. Junto, o token `SUPABASE` passa a ter um tipo só com o pedaço do
+    `auth` que o app usa, e o `FakeSupabase` o implementa: esquecer um método no falso vira
+    erro de compilação (sugestão 3 da revisão da Tarefa 1).
   - Arquivos previstos: `features/auth/sign-in/sign-in.ts`, `.html` e `.spec.ts`,
-    `features/auth/auth.routes.ts`, `core/auth/auth.service.ts` e `.spec.ts`.
+    `features/auth/auth.routes.ts`, `core/auth/auth.service.ts` e `.spec.ts`,
+    `core/auth/supabase.ts`, `core/auth/testing/fake-supabase.ts`.
 
 - [ ] **Tarefa 4 — Avisar a conta pendente ao entrar**
   - Cobre: CA3
@@ -160,8 +169,10 @@
   - Teste primeiro: `app-shell.spec.ts` e `side-nav.spec.ts` com o cliente falso. Sem
     sessão, o menu tem "Entrar" e "Criar conta"; com sessão, "Minhas rotas", "Publicar uma
     rota fixa" e "Sair"; tocar em "Sair" chama o `signOut`, leva a `/entrar` e o menu volta
-    ao de quem não entrou; depois disso, abrir `/minhas-rotas` leva a `/entrar`. Falha
-    antes porque o menu é fixo e não existe "Sair".
+    ao de quem não entrou; depois disso, abrir `/minhas-rotas` leva a `/entrar`. Quando a
+    sessão acaba com a tela aberta (`SIGNED_OUT` vindo de outra aba ou sessão recusada),
+    quem está numa tela atrás do `authGuard` vai para `/entrar` (sugestão 1 da revisão da
+    Tarefa 1). Falha antes porque o menu é fixo e não existe "Sair".
   - Arquivos previstos: `core/layout/app-shell/app-shell.ts`, `.html` e `.spec.ts`,
     `core/layout/side-nav/side-nav.ts`, `.html` e `.spec.ts`, `core/auth/auth.service.ts` e
     `.spec.ts` (o `signOut`).
@@ -173,7 +184,8 @@
     `Authorization: Bearer <token>`; sem sessão, sai sem o cabeçalho; a requisição ao
     ViaCEP nunca leva o cabeçalho; com a sessão ainda sendo lida, a requisição espera e sai
     com o token. Falha antes porque não existe interceptor.
-  - Arquivos previstos: `core/auth/auth.interceptor.ts` e `.spec.ts`, `app.config.ts`.
+  - Arquivos previstos: `core/http/auth.interceptor.ts` e `.spec.ts` (a pasta dos
+    interceptors na §3 do `architecture.md`), `app.config.ts`.
 
 ## Critérios sem tarefa
 

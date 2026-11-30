@@ -1,0 +1,26 @@
+# Parecer de Conformidade — Tarefa 1
+
+**Veredito:** APROVADO
+
+## Critérios verificados
+| Critério (da spec) | Situação | Onde |
+| --- | --- | --- |
+| Tarefa 1, teste: sem sessão guardada, `ready` fica `true` e `currentUserId` é `null` | atendido | `apps/web/src/app/core/auth/auth.service.spec.ts:31-40`, `apps/web/src/app/core/auth/auth.service.ts:23-47` |
+| Tarefa 1, teste: com sessão guardada, `currentUserId` é o `user.id` dela e `accessToken` é o token | atendido | `auth.service.spec.ts:42-50`, `auth.service.ts:30-31` |
+| Tarefa 1, teste: o evento `SIGNED_OUT` zera os dois | atendido | `auth.service.spec.ts:52-61`, `auth.service.ts:41-45` |
+| Plano: dependência `@supabase/supabase-js` (linha 2) só no `apps/web` | atendido | `apps/web/package.json:22` (`^2.119.2`); `package-lock.json:3962-4077` traz só o SDK e as dependências dele |
+| Plano: os dois ambientes ganham `supabaseUrl` e `supabasePublishableKey`, `apiUrl` continua `http://localhost:3000`, nenhuma chave `sb_secret_` | atendido | `apps/web/src/environments/environment.ts:4-5`, `environment.development.ts:4-5`; não há `sb_secret` no diff |
+| Plano: `InjectionToken` `SUPABASE` fornecido na raiz, fábrica `createClient(supabaseUrl, supabasePublishableKey)`, injetado só pelo `AuthService` | atendido | `apps/web/src/app/core/auth/supabase.ts:8-11`, `auth.service.ts:19`; nenhum outro arquivo de produção injeta o token |
+| Plano: `provideFakeSupabase(...)` troca o `SUPABASE`, começa com ou sem sessão, e o teste dispara os eventos | atendido | `apps/web/src/app/core/auth/testing/fake-supabase.ts:24-85`. Por enquanto o falso só tem `onAuthStateChange`. `signInWithPassword`, `signUp`, `signOut` e `resend` entram nas tarefas que os usam (comentário em `:7-10`). Isso não é falta: é não adiantar trabalho das tarefas 3, 4, 7 e 8 |
+| Plano: todo `.spec.ts` que chega ao `AuthService` usa o falso, e nenhum teste chama o Supabase de verdade | atendido | `app.spec.ts:16`, `sign-up.spec.ts:26`, `my-routes.spec.ts:91`, `route-form.spec.ts:141`. `app-shell.spec` e `side-nav.spec` usam rotas locais, e `route-detail.spec` só abre `/rotas/...`: nenhum dos três cria o `AuthService`. A saída do `npm test` não mostra nenhum sinal de GoTrue nem de Supabase |
+| Plano: sessão num signal privado, mudado só pelo `onAuthStateChange` com callback síncrono e sem chamar o Supabase dentro; `currentUserId`, `accessToken` e `signedIn` como `computed`; `ready` no primeiro evento; `whenReady(): Promise<void>`; saem o `sample-user` e o `TODO #2` | atendido | `auth.service.ts:21-52`. O `sample-user` e o `TODO #2` saíram do `AuthService` |
+| CA7 (destravado): nada decide antes de a sessão guardada ser lida | atendido como passo técnico | `auth.service.spec.ts:65-81`: `ready` e `whenReady` só se resolvem com o `INITIAL_SESSION`, mesmo atrasado. A prova pela tela é da Tarefa 5 |
+| CA1, CA12, CA13 (destravados) | fora desta tarefa | O diff entrega o `accessToken` e o `currentUserId` da sessão, que essas tarefas vão consumir, e não contraria nenhum dos três |
+| "Assume que": as três premissas (Confirm email desligado, dados no json-server, domínio só no formulário) | atendido (não contrariadas) | O cadastro continua no `UsersService` e no json-server (`auth.service.ts:63-79`, que é da Tarefa 7). Nenhum Service de dados nem validator mudou |
+| Não fazer o trabalho de outras tarefas (signIn, tela de entrar, guards, rotas, interceptor, menu, cadastro no Supabase) | atendido | Nenhum arquivo dessas tarefas está no diff |
+| `route-form.ts` e `my-routes.ts` mudaram, mas não estão nos "Arquivos previstos" da Tarefa 1 | atendido (observação) | `apps/web/src/app/features/driver/route-form/route-form.ts:203-207`, `apps/web/src/app/features/driver/my-routes/my-routes.ts:28-38`. O ajuste é mínimo e forçado pelo tipo: `currentUserId` agora é `string \| null`, e `lookupActiveByDriver(driverId: string)` (`core/data/fixed-routes.service.ts:160`) e `FixedRoute.driverId: string` (`core/models/fixed-route.ts:10`) não aceitam `null`. O ajuste segue ao pé da letra a decisão do plano: "a gravação e a busca não saem sem dono". O ramo `null` não tem teste. Pode ser coberto na Tarefa 2 |
+| Plano, Tarefa 2: "Falha antes porque o id vem fixo do `sample-user`" | fora desta tarefa (aviso) | Depois desta tarefa o id já vem da sessão, e `route-form.spec.ts:141` e `my-routes.spec.ts:91` passam a sessão `sample-user` pelo falso. Os testes da Tarefa 2 (conta `A` e depois `B`) devem passar de primeira, sem RED. Isso vem do próprio plano, não de um defeito deste diff |
+| Spec, "Depende de": o PR `chore/supabase-auth` mesclado na `develop` antes da primeira tarefa | fora desta tarefa (pré-requisito pendente) | O commit `3b35e5c` ("docs: Supabase Auth na arquitetura…") só está na `chore/supabase-auth`: não é ancestral do `HEAD` nem da `develop`. O `docs/architecture.md:110-121` desta branch ainda descreve a simulação da E2 e um `currentUser`. O diff segue a versão nova (`SUPABASE` por `InjectionToken`, falso nos testes), mas o revisor de código vai ler a versão antiga |
+| Testes e lint | atendido | `npm test`: 18 arquivos, 190 testes passando. `ng lint` (o mesmo de `npm run lint`): "All files pass linting." O working tree e o índice continuam como estavam |
+
+## Apontamentos
