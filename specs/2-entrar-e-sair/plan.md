@@ -128,7 +128,9 @@
     mostra "E-mail reenviado". Falha antes porque a tela trata `unverified` como erro
     genérico.
   - Arquivos previstos: `features/auth/sign-in/sign-in.ts`, `.html` e `.spec.ts`,
-    `core/auth/auth.service.ts` e `.spec.ts` (o reenvio pelo Supabase).
+    `core/auth/auth.service.ts` e `.spec.ts` (o reenvio pelo Supabase),
+    `core/auth/supabase.ts` e `core/auth/testing/fake-supabase.ts` (o `resend` entra no tipo
+    do cliente e no falso: desde a Tarefa 3 o tipo só tem o que o app chama).
 
 - [ ] **Tarefa 5 — Guardar as telas que pedem conta**
   - Cobre: CA7, CA9, CA11
@@ -169,7 +171,9 @@
     coleção `users` do json-server.
   - Arquivos previstos: `core/auth/auth.service.ts` e `.spec.ts`,
     `features/auth/sign-up/sign-up.ts`, `.html` e `.spec.ts`, `core/data/users.service.ts`
-    (sai), `core/models/user.ts`.
+    (sai), `core/models/user.ts`, `core/auth/supabase.ts` e
+    `core/auth/testing/fake-supabase.ts` (o `signUp` e o `signOut` entram no tipo do cliente e
+    no falso).
 
 - [ ] **Tarefa 8 — Sair, e o menu de quem entrou** _(Guilherme)_
   - Cobre: CA1 (o menu), CA8
