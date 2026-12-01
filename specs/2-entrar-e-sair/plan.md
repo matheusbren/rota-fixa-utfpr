@@ -175,7 +175,7 @@
     `features/auth/sign-in/sign-in.ts` e `.spec.ts`; a constante em `core/auth/`,
     `app.routes.ts` e `core/auth/auth.guards.ts`, que passam a usá-la.
 
-- [ ] **Tarefa 7 — Criar a conta no Supabase Auth**
+- [x] **Tarefa 7 — Criar a conta no Supabase Auth**
   - Cobre: CA14, CA15
   - Teste primeiro: em `auth.service.spec.ts` e `sign-up.spec.ts` com o cliente falso:
     cadastro válido chama `auth.signUp` com o e-mail normalizado e o `full_name`, sem
@@ -198,6 +198,11 @@
     `core/auth/testing/fake-supabase.ts` (o `signUp` e o `signOut` entram no tipo do cliente e
     no falso); a caixa de reenvio comum (`.ts`, `.html` e `.spec.ts`, em `features/auth/`) e
     `features/auth/sign-in/sign-in.ts`, `.html` e `.spec.ts`, que passam a usá-la.
+  - Decidido pelo Matheus em 01/12, antes da implementação: o `auth.signUp` do Supabase nunca
+    diz que um e-mail tem conta pendente (devolve uma conta disfarçada, com a verificação
+    ligada, ou `user_already_exists`, com ela desligada). Por isso o cadastro perde o estado
+    "Falta verificar o e-mail" (US01, CA7, que o CA15 já não lista) e o resultado `pending`. A
+    caixa de reenvio vira componente próprio, como acima, mas **só a tela de entrar a usa**.
 
 - [ ] **Tarefa 8 — Sair, e o menu de quem entrou** _(Guilherme)_
   - Cobre: CA1 (o menu), CA8
@@ -221,6 +226,12 @@
     o cenário da conta `A` → `B`. Reescreva-os para o novo caminho (a troca de conta passa
     por `/entrar`) sem perder a cobertura do CA13: outra conta continua sem ver as rotas da
     primeira, e nenhuma busca nem gravação sai sem sessão.
+  - Atenção (triagem da Tarefa 7): o `signOut` do cliente falso imita o `scope: 'global'` (o
+    padrão do `signOut()`) de um jeito diferente do SDK. No SDK, um 401, 403 ou 404 do
+    servidor conta como "já saiu": a sessão é apagada e o `error` volta `null`. No falso, a
+    sessão continua e o erro volta. Se o "Sair" usar o `global`, acerte o falso para imitar o
+    SDK antes de testar a sessão recusada; por isso `core/auth/testing/fake-supabase.ts` entra
+    nos arquivos desta tarefa. Hoje o único uso é o `scope: 'local'` do cadastro (Tarefa 7).
   - Arquivos previstos: `core/layout/app-shell/app-shell.ts`, `.html` e `.spec.ts`,
     `core/layout/side-nav/side-nav.ts`, `.html` e `.spec.ts`, `core/auth/auth.service.ts` e
     `.spec.ts` (o `signOut`), e os testes citados acima em

@@ -6,6 +6,7 @@ import {
   AuthRetryableFetchError,
   Session,
   Subscription,
+  User,
 } from '@supabase/supabase-js';
 import { SUPABASE, SupabaseAuth } from '../supabase';
 
@@ -18,6 +19,23 @@ export type FakeSignInAnswer =
   // O Supabase Auth recusou a entrada, ou a conexão caiu antes da resposta: como o SDK, o falso
   // devolve o erro na resposta, sem lançar (`fakeAuthError`, `fakeNetworkError`).
   | { error: AuthError };
+
+// Como o cadastro (`signUp`) responde, escolhido pelo teste.
+export type FakeSignUpAnswer =
+  // Com o Confirm email desligado, a conta nasce ativa: a resposta traz a sessão nova.
+  | { session: Session }
+  // Com o Confirm email ligado, a resposta traz só a conta, sem sessão: a conta nova, pendente, ou a
+  // conta disfarçada que o Supabase Auth devolve para um e-mail que já tem conta (`fakeUser`).
+  | { user: User }
+  // O Supabase Auth recusou o cadastro (`user_already_exists`, com o Confirm email desligado), ou a
+  // conexão caiu antes da resposta: como o SDK, o falso devolve o erro na resposta, sem lançar.
+  | { error: AuthError };
+
+// Como a saída (`signOut`) responde, escolhido pelo teste: o servidor a confirmou (`error: null`) ou
+// a conexão caiu antes da resposta (`fakeNetworkError`).
+export interface FakeSignOutAnswer {
+  error: AuthError | null;
+}
 
 // Como o reenvio do e-mail de verificação (`resend`) responde, escolhido pelo teste: o e-mail saiu
 // (`error: null`) ou o Supabase Auth o recusou, ou a conexão caiu (`fakeAuthError`,
@@ -47,9 +65,13 @@ export class FakeSupabase implements SupabaseAuth {
   // A resposta das entradas, escolhida pelo teste com `answerSignIn`. Sem ela, a resposta não
   // chega, como numa conexão que não responde.
   private signInAnswer: FakeSignInAnswer | undefined;
-  // A resposta dos reenvios, escolhida pelo teste com `answerResend`. Sem ela, o e-mail sai: a tela
-  // de cadastro (US01) reenvia pelo AuthService de verdade e espera ver "E-mail reenviado".
-  private resendAnswer: FakeResendAnswer = { error: null };
+  // A resposta dos cadastros, escolhida pelo teste com `answerSignUp`. Sem ela, a resposta não
+  // chega.
+  private signUpAnswer: FakeSignUpAnswer | undefined;
+  // A resposta das saídas, escolhida pelo teste com `answerSignOut`. Sem ela, o servidor confirma.
+  private signOutAnswer: FakeSignOutAnswer = { error: null };
+  // A resposta dos reenvios, escolhida pelo teste com `answerResend`. Sem ela, a resposta não chega.
+  private resendAnswer: FakeResendAnswer | undefined;
 
   constructor({ session = null, delayInitialSession = false }: FakeSupabaseOptions = {}) {
     this.session = session;
@@ -94,12 +116,46 @@ export class FakeSupabase implements SupabaseAuth {
       return { data: { user: answer.session.user, session: answer.session }, error: null };
     },
 
+    // A resposta chega depois da chamada, como a da rede. Com a conta já ativa, o falso guarda a
+    // sessão nova e a anuncia (`SIGNED_IN`) antes de responder, na mesma ordem do SDK.
+    signUp: async () => {
+      await Promise.resolve();
+      const answer = this.signUpAnswer;
+      if (answer === undefined) {
+        return new Promise<never>(() => undefined);
+      }
+      if ('error' in answer) {
+        return { data: { user: null, session: null }, error: answer.error };
+      }
+      if ('user' in answer) {
+        return { data: { user: answer.user, session: null }, error: null };
+      }
+      this.emit('SIGNED_IN', answer.session);
+      return { data: { user: answer.session.user, session: answer.session }, error: null };
+    },
+
+    // Como o SDK, pelo `scope` (o padrão é `global`): com `local`, a sessão deste navegador é apagada
+    // (`SIGNED_OUT`) antes do pedido ao servidor e continua apagada mesmo que ele falhe; com
+    // `global`, ela só é apagada quando o servidor confirma; com `others`, nunca.
+    signOut: async ({ scope = 'global' } = {}) => {
+      await Promise.resolve();
+      const { error } = this.signOutAnswer;
+      if (scope === 'local' || (scope === 'global' && error === null)) {
+        this.emit('SIGNED_OUT', null);
+      }
+      return { error };
+    },
+
     // A resposta chega depois da chamada, numa Promise, como a da rede; sem evento de sessão para
-    // anunciar, ela não espera mais nada. Como o SDK, o erro vem na resposta, sem lançar.
+    // anunciar, ela não espera mais nada. Como o SDK, o erro vem na resposta, sem lançar. O reenvio
+    // pedido sem resposta escolhida nunca responde, mesmo que o teste a escolha depois.
     resend: async () => {
-      const { error } = this.resendAnswer;
-      if (error !== null) {
-        return { data: { user: null, session: null }, error };
+      const answer = this.resendAnswer;
+      if (answer === undefined) {
+        return new Promise<never>(() => undefined);
+      }
+      if (answer.error !== null) {
+        return { data: { user: null, session: null }, error: answer.error };
       }
       return { data: { user: null, session: null }, error: null };
     },
@@ -108,6 +164,16 @@ export class FakeSupabase implements SupabaseAuth {
   // Escolhe como as próximas entradas respondem.
   answerSignIn(answer: FakeSignInAnswer): void {
     this.signInAnswer = answer;
+  }
+
+  // Escolhe como os próximos cadastros respondem.
+  answerSignUp(answer: FakeSignUpAnswer): void {
+    this.signUpAnswer = answer;
+  }
+
+  // Escolhe como as próximas saídas respondem.
+  answerSignOut(answer: FakeSignOutAnswer): void {
+    this.signOutAnswer = answer;
   }
 
   // Escolhe como os próximos reenvios do e-mail de verificação respondem.
@@ -143,6 +209,17 @@ export function provideFakeSupabase(options: FakeSupabaseOptions = {}): Provider
   ];
 }
 
+// Uma conta do Supabase Auth com o id `userId`, com os campos que o SDK sempre entrega.
+export function fakeUser(userId: string): User {
+  return {
+    id: userId,
+    app_metadata: {},
+    user_metadata: {},
+    aud: 'authenticated',
+    created_at: '2026-11-30T12:00:00.000Z',
+  };
+}
+
 // Uma sessão de quem entrou com a conta `userId`, com os campos que o SDK sempre entrega.
 export function fakeSession(userId: string, accessToken = `token-de-${userId}`): Session {
   return {
@@ -150,13 +227,7 @@ export function fakeSession(userId: string, accessToken = `token-de-${userId}`):
     refresh_token: `renovacao-de-${userId}`,
     expires_in: 3600,
     token_type: 'bearer',
-    user: {
-      id: userId,
-      app_metadata: {},
-      user_metadata: {},
-      aud: 'authenticated',
-      created_at: '2026-11-30T12:00:00.000Z',
-    },
+    user: fakeUser(userId),
   };
 }
 

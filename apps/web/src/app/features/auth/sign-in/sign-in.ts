@@ -2,10 +2,11 @@ import { Component, computed, effect, inject, input, signal } from '@angular/cor
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
-import { exhaustMap, filter, map, startWith } from 'rxjs';
+import { exhaustMap, filter, startWith } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { safeReturnUrl } from '../../../core/auth/safe-return-url';
 import { FormField } from '../../../shared/ui/form-field/form-field';
+import { ResendVerification } from '../resend-verification/resend-verification';
 
 interface Credentials {
   email: string;
@@ -14,7 +15,7 @@ interface Credentials {
 
 @Component({
   selector: 'app-sign-in',
-  imports: [ReactiveFormsModule, FormField],
+  imports: [ReactiveFormsModule, FormField, ResendVerification],
   templateUrl: './sign-in.html',
   host: { class: 'mx-auto flex w-full max-w-md flex-col gap-6' },
 })
@@ -40,7 +41,8 @@ export class SignIn {
   private readonly submission = signal<Credentials | undefined>(undefined);
 
   // Todo envio começa sem resultado, inclusive a nova tentativa depois de uma falha (CA6): assim o
-  // `submitting` também vale para ela, e o aviso anterior some.
+  // `submitting` também vale para ela, e o aviso anterior some. A caixa de reenvio da tentativa
+  // anterior some junto, com o resultado e o pedido dela (CA3).
   protected readonly result = toSignal(
     toObservable(this.submission).pipe(
       filter((credentials) => credentials !== undefined),
@@ -56,6 +58,12 @@ export class SignIn {
     const result = this.result();
     return this.submission() !== undefined && (result === undefined || result === 'signed-in');
   });
+
+  // O e-mail da tentativa que voltou pendente, como a pessoa o digitou: é para ele que a caixa de
+  // reenvio pede o e-mail de verificação, mesmo que o campo mude depois (CA3).
+  protected readonly unverifiedEmail = computed(() =>
+    this.result() === 'unverified' ? this.submission()?.email : undefined,
+  );
 
   constructor() {
     // Quem entra chega na tela que tinha pedido (CA9), se ela for do próprio app (CA10).
@@ -75,40 +83,5 @@ export class SignIn {
 
   protected submit(): void {
     this.submission.set(this.form.getRawValue());
-  }
-
-  // Cada toque em "Reenviar e-mail de verificação" soma um pedido, como no cadastro (US01): um
-  // contador, e não um booleano, para cada toque virar um novo reenvio (CA3).
-  private readonly resendRequests = signal(0);
-
-  // O resultado de cada reenvio (`sent` ou `failed`), junto com a tentativa de entrar em que ele foi
-  // pedido. Na falha, o botão continua lá para outra tentativa.
-  private readonly resendOutcome = toSignal(
-    toObservable(this.resendRequests).pipe(
-      filter((count) => count > 0),
-      // O reenvio vai para o e-mail da entrada que deu `unverified`, como a pessoa o digitou; o
-      // AuthService o normaliza.
-      map(() => this.submission()),
-      filter((attempt) => attempt !== undefined),
-      exhaustMap((attempt) =>
-        this.auth.resendVerification(attempt.email).pipe(map((result) => ({ attempt, result }))),
-      ),
-    ),
-  );
-
-  // Diferente do cadastro, o formulário fica na tela e a pessoa pode entrar de novo. O resultado do
-  // reenvio ("E-mail reenviado" ou o aviso de falha) é só da tentativa em que ele foi pedido: cada
-  // toque em "Entrar" é uma tentativa nova (`submission`), que começa sem ele, mesmo que volte
-  // pendente de novo (CA3).
-  protected readonly resendResult = computed(() => {
-    const outcome = this.resendOutcome();
-    if (outcome === undefined || outcome.attempt !== this.submission()) {
-      return undefined;
-    }
-    return outcome.result;
-  });
-
-  protected resend(): void {
-    this.resendRequests.update((count) => count + 1);
   }
 }

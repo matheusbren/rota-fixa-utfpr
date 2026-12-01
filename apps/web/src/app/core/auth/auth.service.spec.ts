@@ -3,21 +3,23 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom, lastValueFrom, toArray } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { AuthService, SignInResult } from './auth.service';
+import { AuthService, SignInResult, SignUpData, SignUpResult } from './auth.service';
 import {
   FakeResendAnswer,
   FakeSignInAnswer,
+  FakeSignUpAnswer,
   FakeSupabase,
   FakeSupabaseOptions,
   fakeAuthError,
   fakeNetworkError,
   fakeSession,
+  fakeUser,
   provideFakeSupabase,
 } from './testing/fake-supabase';
 
 describe('AuthService', () => {
   // O AuthService com o cliente falso do Supabase, que começa com a sessão guardada escolhida pelo
-  // teste (ou sem nenhuma). O teste faz o papel do json-server no cadastro.
+  // teste (ou sem nenhuma). O `HttpTestingController` prova que o cadastro não fala com o json-server.
   function setUp(options?: FakeSupabaseOptions): AuthService {
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting(), provideFakeSupabase(options)],
@@ -202,6 +204,7 @@ describe('AuthService', () => {
     // direto porque o <input type="email"> da tela já tira os espaços sozinho.
     it('pede o e-mail de verificação do cadastro, com o e-mail sem os espaços das pontas e em minúsculas, e devolve `sent`', async () => {
       const resend = vi.spyOn(supabase.auth, 'resend');
+      supabase.answerResend({ error: null });
 
       const results = await lastValueFrom(
         auth.resendVerification('  Ana@UTFPR.edu.br ').pipe(toArray()),
@@ -238,60 +241,110 @@ describe('AuthService', () => {
     });
   });
 
+  // US02, CA14 e CA15: a conta nasce no Supabase Auth, com o nome completo, e nada vai para a coleção
+  // `users` do db.json. A tela recebe só o resultado, nunca o erro técnico (architecture.md §2.1).
   describe('o cadastro', () => {
     let auth: AuthService;
+    let supabase: FakeSupabase;
     let httpTesting: HttpTestingController;
 
-    beforeEach(() => {
+    const ana: SignUpData = {
+      fullName: 'Ana Souza',
+      email: 'ana.souza@alunos.utfpr.edu.br',
+      password: 'carona2026',
+    };
+
+    beforeEach(async () => {
       auth = setUp();
+      supabase = TestBed.inject(FakeSupabase);
       httpTesting = TestBed.inject(HttpTestingController);
+      await auth.whenReady();
     });
 
-    // Nenhuma requisição pode sobrar sem ter sido conferida pelo teste.
+    // Nenhuma requisição ao servidor de dados pode sobrar sem ter sido conferida pelo teste.
     afterEach(() => httpTesting.verify());
 
-    // Antes de gravar, o cadastro procura o e-mail (CA6). Aqui o servidor responde que não
-    // achou conta nenhuma, para o cadastro seguir até a gravação.
-    function answerEmailSearchWithNoAccount(): void {
-      httpTesting
-        .expectOne(
-          (request) => request.method === 'GET' && request.url === `${environment.apiUrl}/users`,
-        )
-        .flush([]);
+    // Pede o cadastro e deixa a resposta chegar. Devolve o resultado, ou `undefined` se ele não
+    // chegou.
+    async function signUp(data: SignUpData): Promise<SignUpResult | undefined> {
+      let result: SignUpResult | undefined;
+      auth.signUp(data).subscribe((value) => (result = value));
+      await settle();
+      return result;
     }
 
-    // CA3: o e-mail é gravado normalizado. Chama o service direto porque o
-    // <input type="email"> da tela já tira os espaços sozinho e esconderia a falta do trim().
-    it('grava o e-mail sem os espaços das pontas e em minúsculas', () => {
-      auth
-        .signUp({
-          fullName: 'Ana Souza',
-          email: '  Ana.Souza@ALUNOS.UTFPR.edu.br ',
-          password: 'carona2026',
-        })
-        .subscribe();
-      answerEmailSearchWithNoAccount();
+    // CA14, sem passar pela coleção `users`; e US01, CA4: maiúsculas e espaços nas pontas do e-mail
+    // não contam. Chama o service direto porque o <input type="email"> da tela já tira os espaços
+    // sozinho. Com o Confirm email ligado, a resposta traz a conta sem sessão: ela está pendente.
+    it('cria a conta no Supabase Auth com o e-mail sem os espaços das pontas e em minúsculas e o nome completo, sem requisição a /users', async () => {
+      const signUpRequest = vi.spyOn(supabase.auth, 'signUp');
+      const signOut = vi.spyOn(supabase.auth, 'signOut');
+      supabase.answerSignUp({ user: fakeUser('conta-da-ana') });
 
-      const request = httpTesting.expectOne(`${environment.apiUrl}/users`);
-      expect(request.request.method).toBe('POST');
-      expect(request.request.body).toMatchObject({ email: 'ana.souza@alunos.utfpr.edu.br' });
+      const result = await signUp({ ...ana, email: '  Ana.Souza@ALUNOS.UTFPR.edu.br ' });
+
+      expect(signUpRequest).toHaveBeenCalledExactlyOnceWith({
+        email: 'ana.souza@alunos.utfpr.edu.br',
+        password: 'carona2026',
+        options: { data: { full_name: 'Ana Souza' } },
+      });
+      httpTesting.expectNone((request) => request.url.startsWith(`${environment.apiUrl}/users`));
+      expect(result).toBe('created');
+      expect(signOut).not.toHaveBeenCalled();
     });
 
-    // CA6: a busca do e-mail repetido também sai normalizada. O json-server compara com
-    // igualdade exata, e a conta foi gravada normalizada: sem isso, a busca não a acharia.
-    it('procura a conta pelo e-mail sem os espaços das pontas e em minúsculas', () => {
-      auth
-        .signUp({
-          fullName: 'Ana Souza',
-          email: '  Ana.Souza@ALUNOS.UTFPR.edu.br ',
-          password: 'carona2026',
-        })
-        .subscribe();
+    // CA14: com o Confirm email desligado, o Supabase Auth devolve a conta já ativa, com a sessão
+    // dela, e o SDK a guarda. O cadastro não deixa ninguém dentro: a sessão é encerrada.
+    it('com a conta já ativa (a sessão na resposta), encerra a sessão e devolve `created-active`', async () => {
+      const signOut = vi.spyOn(supabase.auth, 'signOut');
+      supabase.answerSignUp({ session: fakeSession('conta-da-ana') });
 
-      const search = httpTesting.expectOne(
-        `${environment.apiUrl}/users?email=ana.souza@alunos.utfpr.edu.br`,
-      );
-      expect(search.request.method).toBe('GET');
+      const result = await signUp(ana);
+
+      expect(result).toBe('created-active');
+      expect(signOut).toHaveBeenCalledOnce();
+      expect(auth.signedIn()).toBe(false);
+      expect(auth.currentUserId()).toBeNull();
+    });
+
+    // CA14: a saída também passa pelo servidor do Supabase Auth. Se a conexão cair nela, a sessão
+    // que o cadastro abriu não pode continuar neste navegador.
+    it('com a conta já ativa e a conexão caindo na saída, a sessão também é encerrada', async () => {
+      supabase.answerSignUp({ session: fakeSession('conta-da-ana') });
+      supabase.answerSignOut({ error: fakeNetworkError() });
+
+      const result = await signUp(ana);
+
+      expect(result).toBe('created-active');
+      expect(auth.signedIn()).toBe(false);
+    });
+
+    // CA15 e US01, CA9. A tradução é pelo `error.code`, nunca pela `message`, que vem em inglês.
+    it.each<[string, SignUpResult, FakeSignUpAnswer]>([
+      ['o e-mail que já tem conta', 'active', { error: fakeAuthError('user_already_exists', 422) }],
+      ['o servidor que falha', 'failed', { error: fakeAuthError('unexpected_failure', 500) }],
+      [
+        'o excesso de cadastros',
+        'failed',
+        { error: fakeAuthError('over_email_send_rate_limit', 429) },
+      ],
+      ['a conexão que cai', 'failed', { error: fakeNetworkError() }],
+    ])('traduz %s em `%s`', async (_, expected, answer) => {
+      supabase.answerSignUp(answer);
+
+      const result = await signUp(ana);
+
+      expect(result).toBe(expected);
+      expect(auth.signedIn()).toBe(false);
+    });
+
+    // Um erro que o SDK não conhece ele lança, em vez de devolver na resposta.
+    it('traduz o erro lançado pelo cliente em `failed`', async () => {
+      vi.spyOn(supabase.auth, 'signUp').mockRejectedValue(new TypeError('falhou'));
+
+      const result = await signUp(ana);
+
+      expect(result).toBe('failed');
     });
   });
 });

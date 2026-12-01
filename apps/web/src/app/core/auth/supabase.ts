@@ -3,12 +3,12 @@ import { SupabaseClient, createClient } from '@supabase/supabase-js';
 import { environment } from '../../../environments/environment';
 
 // O pedaço do cliente do Supabase que o app usa: só o `auth` (architecture.md §2), e dele só os
-// métodos que o AuthService chama. Quem passa a chamar outro (`signUp`, `signOut`) o acrescenta
-// aqui, e o compilador obriga o falso dos testes, que implementa este tipo, a tê-lo também.
+// métodos que o AuthService chama. Quem passa a chamar outro o acrescenta aqui, e o compilador
+// obriga o falso dos testes, que implementa este tipo, a tê-lo também.
 export interface SupabaseAuth {
   readonly auth: Pick<
     SupabaseClient['auth'],
-    'onAuthStateChange' | 'signInWithPassword' | 'resend'
+    'onAuthStateChange' | 'signInWithPassword' | 'signUp' | 'signOut' | 'resend'
   >;
 }
 

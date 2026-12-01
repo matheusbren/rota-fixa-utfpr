@@ -2,7 +2,6 @@ import { DestroyRef, Service, computed, inject, signal } from '@angular/core';
 import { AuthError, Session } from '@supabase/supabase-js';
 import { Observable, catchError, defer, from, map, of, switchMap } from 'rxjs';
 import { normalizeEmail } from '../../shared/validators/institutional-email';
-import { UsersService } from '../data/users.service';
 import { SUPABASE } from './supabase';
 
 export interface SignUpData {
@@ -11,7 +10,9 @@ export interface SignUpData {
   password: string;
 }
 
-export type SignUpResult = 'created' | 'active' | 'pending' | 'failed';
+// `created`: a conta nasceu pendente, falta verificar o e-mail; `created-active`: a conta nasceu
+// ativa e já dá para entrar; `active`: o e-mail já tem conta.
+export type SignUpResult = 'created' | 'created-active' | 'active' | 'failed';
 
 export type SignInResult = 'signed-in' | 'invalid' | 'unverified' | 'failed';
 
@@ -37,7 +38,6 @@ function signInResultOf(error: AuthError | null): SignInResult {
 
 @Service()
 export class AuthService {
-  private readonly users = inject(UsersService);
   private readonly supabase = inject(SUPABASE);
 
   // A sessão de quem entrou, ou `null`. Quem a guarda no navegador e a renova é o próprio SDK; aqui
@@ -89,37 +89,47 @@ export class AuthService {
     );
   }
 
-  // Antes de gravar, procura o e-mail: se ele já tem conta, ativa (CA6) ou pendente de
-  // verificação (CA7), nenhuma outra é criada.
-  // Toda conta nasce passageiro (`member`) e pendente até o e-mail ser verificado.
-  // Sem conexão ou com erro do servidor, na busca ou na gravação, o resultado é um só:
-  // `failed` (CA9). A tela não recebe o erro técnico.
-  // TODO #20: na E2 o cadastro é simulado na coleção `users` do db.json e nenhum e-mail é
-  // enviado: a conta só deixa de ser pendente quando alguém edita o `emailVerified` no db.json
-  // (spec, "Assume que"). Na E3 o cadastro vira Supabase Auth, com a verificação de e-mail de
-  // verdade (architecture.md §2.1).
+  // Cria a conta no Supabase Auth, com o e-mail normalizado como na entrada e o nome completo, que
+  // vai para os dados da conta (`user_metadata.full_name`); nada vai para a coleção `users` do
+  // db.json (US02, CA14). O resultado sai da resposta, nunca da `message`, que vem em inglês:
+  // - `user_already_exists` (com o Confirm email desligado): o e-mail já tem conta, e nenhuma outra
+  //   é criada (CA15);
+  // - a conta com sessão (Confirm email desligado): o SDK já guardou a sessão, e o cadastro não
+  //   deixa ninguém dentro (US01, "Fora de escopo"). A saída é só deste navegador (`scope:
+  //   'local'`): o SDK apaga a sessão antes de avisar o servidor, então ela some mesmo que a
+  //   conexão caia; o erro da saída, que só diz que o servidor não ficou sabendo, é ignorado;
+  // - a conta sem sessão (Confirm email ligado): pendente, falta verificar o e-mail. É também o que
+  //   o Supabase Auth devolve, disfarçado, para um e-mail que já tem conta: ele nunca diz que a
+  //   conta existe nem que está pendente (decisão do plano, Tarefa 7);
+  // - qualquer outro erro, inclusive a conexão que cai, ou o erro que o SDK lança: `failed` (US01,
+  //   CA9). A tela não recebe o erro técnico.
   signUp({ fullName, email, password }: SignUpData): Observable<SignUpResult> {
-    const normalizedEmail = normalizeEmail(email);
-    return this.users.findByEmail(normalizedEmail).pipe(
-      switchMap((existing) => {
-        if (existing) {
-          return of<SignUpResult>(existing.emailVerified ? 'active' : 'pending');
+    return defer(() =>
+      this.supabase.auth.signUp({
+        email: normalizeEmail(email),
+        password,
+        options: { data: { full_name: fullName } },
+      }),
+    ).pipe(
+      switchMap(({ data, error }) => {
+        if (error !== null) {
+          return of<SignUpResult>(error.code === 'user_already_exists' ? 'active' : 'failed');
         }
-        return this.users
-          .create(
-            { fullName, email: normalizedEmail, role: 'member', emailVerified: false },
-            password,
-          )
-          .pipe(map((): SignUpResult => 'created'));
+        if (data.session === null) {
+          return of<SignUpResult>('created');
+        }
+        return from(this.supabase.auth.signOut({ scope: 'local' })).pipe(
+          map((): SignUpResult => 'created-active'),
+        );
       }),
       catchError(() => of<SignUpResult>('failed')),
     );
   }
 
-  // Pede ao Supabase Auth um novo e-mail de verificação para a conta pendente (US01, CA7; US02,
-  // CA3), com o e-mail normalizado como na entrada (a tela entrega o que a pessoa digitou). A tela
-  // recebe só o resultado, nunca o erro técnico: `sent` quando o e-mail saiu, `failed` quando o SDK
-  // devolve ou lança um erro, para a tela avisar a falha em vez de ficar em silêncio (PRD §7).
+  // Pede ao Supabase Auth um novo e-mail de verificação para a conta pendente (US02, CA3), com o
+  // e-mail normalizado como na entrada (a tela entrega o que a pessoa digitou). A tela recebe só o
+  // resultado, nunca o erro técnico: `sent` quando o e-mail saiu, `failed` quando o SDK devolve ou
+  // lança um erro, para a tela avisar a falha em vez de ficar em silêncio (PRD §7).
   resendVerification(email: string): Observable<ResendResult> {
     return defer(() =>
       this.supabase.auth.resend({ type: 'signup', email: normalizeEmail(email) }),

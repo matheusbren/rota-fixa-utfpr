@@ -17,3 +17,11 @@ dele.
 Fora da revisão: o revisor de código criou sem querer a pasta `apps/web/.vitest/` (saída de um
 `npx vitest --version` fora do `ng test`). Ela não entra no commit e espera o OK do Matheus para
 ser apagada.
+
+## Triagem feita depois
+
+- **01/12/2026, na triagem da Tarefa 7:** o Matheus aceitou a proposta da sugestão do
+  `openApp` de `route-form.spec.ts` ("Candidata a Issue"). Ela entra na lista das candidatas a
+  Issue de manutenção, junto das funções de teste compartilhadas.
+- **01/12/2026, depois do commit da Tarefa 6:** a pasta `apps/web/.vitest/` foi apagada com o
+  OK do Matheus ("Pode apagar").
