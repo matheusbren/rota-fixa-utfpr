@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -20,6 +20,11 @@ interface Credentials {
 export class SignIn {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+
+  // O caminho da tela que a pessoa pediu antes de entrar, que o `authGuard` põe na URL
+  // (`/entrar?voltar=...`) e chega aqui como `input()` (architecture.md §4). Sem ele, quem entra
+  // chega em "Minhas rotas" (US02, CA9).
+  readonly voltar = input<string>();
 
   // Com o e-mail ou a senha em branco, o botão fica desabilitado (CA4). O espaço das pontas do
   // e-mail o próprio <input type="email"> tira, e o AuthService normaliza o resto.
@@ -51,11 +56,12 @@ export class SignIn {
   });
 
   constructor() {
-    // TODO #2: quem entra chega em "Minhas rotas"; a Tarefa 6 leva de volta à tela pedida (`voltar`,
-    // CA9 e CA10).
+    // Quem entra chega na tela que tinha pedido (CA9).
+    // TODO #2: o `voltar` é usado como veio; a Tarefa 6 recusa o que não é um caminho do próprio
+    // app (`safeReturnUrl`, CA10).
     effect(() => {
       if (this.result() === 'signed-in') {
-        this.router.navigateByUrl('/minhas-rotas');
+        this.router.navigateByUrl(this.voltar() ?? '/minhas-rotas');
       }
     });
 

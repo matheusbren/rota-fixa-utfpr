@@ -159,6 +159,33 @@ describe('AuthService', () => {
     });
   });
 
+  // US02, CA9: a tela navega para a tela pedida assim que recebe o `signed-in`, e o `authGuard`
+  // confere a sessão. Se o pedido saísse antes de a sessão guardada ser lida, o `INITIAL_SESSION`
+  // que chegasse depois do `SIGNED_IN` deixaria a sessão vazia, e o guard levaria de volta a
+  // `/entrar` quem acabou de entrar.
+  describe('a entrada com a sessão guardada ainda sendo lida', () => {
+    it('só pede a entrada depois de a sessão guardada ser lida (INITIAL_SESSION)', async () => {
+      const auth = setUp({ delayInitialSession: true });
+      const supabase = TestBed.inject(FakeSupabase);
+      const signInWithPassword = vi.spyOn(supabase.auth, 'signInWithPassword');
+      supabase.answerSignIn({ session: fakeSession('conta-da-ana') });
+
+      const result = firstValueFrom(auth.signIn('ana@utfpr.edu.br', 'carona2026'));
+      await settle();
+
+      expect(signInWithPassword).not.toHaveBeenCalled();
+
+      supabase.emitInitialSession();
+
+      expect(await result).toBe('signed-in');
+      expect(signInWithPassword).toHaveBeenCalledExactlyOnceWith({
+        email: 'ana@utfpr.edu.br',
+        password: 'carona2026',
+      });
+      expect(auth.currentUserId()).toBe('conta-da-ana');
+    });
+  });
+
   // US02, CA3 (e US01, CA7): a conta pendente pede de novo o e-mail de verificação, pelo Supabase
   // Auth. A tela recebe só o resultado, nunca o erro técnico: `sent` quando o e-mail saiu e
   // `failed` quando não saiu, para avisar a falha em vez de ficar em silêncio (PRD §7).

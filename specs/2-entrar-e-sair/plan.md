@@ -132,7 +132,7 @@
     `core/auth/supabase.ts` e `core/auth/testing/fake-supabase.ts` (o `resend` entra no tipo
     do cliente e no falso: desde a Tarefa 3 o tipo só tem o que o app chama).
 
-- [ ] **Tarefa 5 — Guardar as telas que pedem conta**
+- [x] **Tarefa 5 — Guardar as telas que pedem conta**
   - Cobre: CA7, CA9, CA11
   - Teste primeiro: `auth.guards.spec.ts` e `app.spec.ts` com o cliente falso. Sem sessão,
     abrir `/minhas-rotas/nova` leva a `/entrar?voltar=%2Fminhas-rotas%2Fnova`, e entrar
@@ -150,6 +150,13 @@
   - Arquivos previstos: `core/auth/auth.guards.ts` e `.spec.ts`, `app.routes.ts`,
     `app.spec.ts`, `features/auth/auth.routes.ts`, `features/auth/sign-in/sign-in.ts` e
     `.spec.ts`, `core/auth/auth.service.ts` e `.spec.ts` (destinos da revisão da Tarefa 3).
+  - Acrescentados pelo Matheus em 01/12, quando o implementador parou e relatou:
+    `features/driver/route-form/route-form.spec.ts` e `features/driver/my-routes/my-routes.spec.ts`
+    abriam o app em `/criar-conta` já com sessão, e o `guestGuard` (CA11) passou a levá-los a
+    "Minhas rotas"; eles passam a abrir em `/minhas-rotas` e a responder a busca da lista antes
+    de usar o menu. E `apps/web/angular.json`: o aviso do pacote inicial sobe de 500 kB para
+    700 kB (o erro continua em 1 MB), porque o guard traz o SDK do Supabase para a abertura do
+    app (606 kB); o motivo entra no `architecture.md` no fechamento.
 
 - [ ] **Tarefa 6 — Recusar a volta para fora do app**
   - Cobre: CA10
@@ -157,8 +164,16 @@
     `https://exemplo.com`, `//exemplo.com`, `/\exemplo.com`, vazio e ausente (todos viram
     `/minhas-rotas`); em `sign-in.spec.ts`, entrar com `voltar=//exemplo.com` chega em
     `/minhas-rotas`. Falha antes porque a tela usa o `voltar` como veio.
+  - Junto (destinos da revisão da Tarefa 5, aceitos pelo Matheus): a tela de quem entrou
+    (`/minhas-rotas`, enquanto a agenda da US08 não existe) vira uma constante só em
+    `core/auth/`, usada pela raiz (`app.routes.ts`), pelo `guestGuard`, pela tela de entrar e
+    pelo `safeReturnUrl`, com a nota de que muda com a US08. O `safeReturnUrl` aceita valor de
+    tipo desconhecido: o `voltar` pode chegar como lista (`?voltar=a&voltar=b`), e o
+    `safe-return-url.spec.ts` ganha esse caso. Sai o comentário velho de `sign-in.ts` ("Do
+    toque até 'Minhas rotas' abrir").
   - Arquivos previstos: `core/auth/safe-return-url.ts` e `.spec.ts`,
-    `features/auth/sign-in/sign-in.ts` e `.spec.ts`.
+    `features/auth/sign-in/sign-in.ts` e `.spec.ts`; a constante em `core/auth/`,
+    `app.routes.ts` e `core/auth/auth.guards.ts`, que passam a usá-la.
 
 - [ ] **Tarefa 7 — Criar a conta no Supabase Auth**
   - Cobre: CA14, CA15
@@ -193,6 +208,12 @@
     sessão acaba com a tela aberta (`SIGNED_OUT` vindo de outra aba ou sessão recusada),
     quem está numa tela atrás do `authGuard` vai para `/entrar` (sugestão 1 da revisão da
     Tarefa 1). Falha antes porque o menu é fixo e não existe "Sair".
+  - Atenção (triagem da Tarefa 5): o `authGuard` está no `canActivate` do pai `minhas-rotas`
+    e não roda de novo na troca entre as filhas (de `/minhas-rotas` para `/minhas-rotas/nova`).
+    Ou a mesma rota ganha `canActivateChild: [authGuard]`, ou o comentário de `app.routes.ts`
+    passa a dizer que o guard roda ao entrar em `/minhas-rotas` (e quem perde a sessão com a
+    tela aberta é levado a `/entrar` por esta tarefa). Por isso `app.routes.ts` entra nos
+    arquivos desta tarefa.
   - Atenção (triagem da Tarefa 2): três testes da Tarefa 2 contam com a tela aberta depois
     do `SIGNED_OUT` e vão falhar aqui, sem ser regressão: em `route-form.spec.ts`, "não
     confere nem grava a rota quando a sessão acaba com a tela aberta"; em

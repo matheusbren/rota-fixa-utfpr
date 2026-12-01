@@ -1,6 +1,6 @@
 import { DestroyRef, Service, computed, inject, signal } from '@angular/core';
 import { AuthError, Session } from '@supabase/supabase-js';
-import { Observable, catchError, defer, map, of, switchMap } from 'rxjs';
+import { Observable, catchError, defer, from, map, of, switchMap } from 'rxjs';
 import { normalizeEmail } from '../../shared/validators/institutional-email';
 import { UsersService } from '../data/users.service';
 import { SUPABASE } from './supabase';
@@ -75,12 +75,15 @@ export class AuthService {
 
   // Entra com o e-mail normalizado, como no cadastro (US02, CA4). Com a senha certa, o SDK guarda a
   // sessão e a anuncia pelo `onAuthStateChange` antes de responder: quando o `signed-in` chega, a
-  // conta já está na sessão. A tela recebe só o resultado, nunca o erro técnico; o erro que o SDK
-  // lança, em vez de devolver, também vira `failed`.
+  // conta já está na sessão. O pedido só sai depois de a sessão guardada ser lida: um
+  // `INITIAL_SESSION` que chegasse depois do `SIGNED_IN` deixaria a sessão vazia, e o `authGuard`
+  // levaria de volta a `/entrar` quem acabou de entrar (CA9). A tela recebe só o resultado, nunca o
+  // erro técnico; o erro que o SDK lança, em vez de devolver, também vira `failed`.
   signIn(email: string, password: string): Observable<SignInResult> {
-    return defer(() =>
-      this.supabase.auth.signInWithPassword({ email: normalizeEmail(email), password }),
-    ).pipe(
+    return from(this.whenReady()).pipe(
+      switchMap(() =>
+        this.supabase.auth.signInWithPassword({ email: normalizeEmail(email), password }),
+      ),
       map(({ error }) => signInResultOf(error)),
       catchError(() => of<SignInResult>('failed')),
     );

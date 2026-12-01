@@ -1,6 +1,6 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import type { MockInstance } from 'vitest';
 import {
@@ -12,9 +12,13 @@ import {
 } from '../../../core/auth/testing/fake-supabase';
 import { authRoutes } from '../auth.routes';
 
-// Uma feature não importa outra: "Minhas rotas" é de mentira, só para o teste ver aonde chega.
+// Uma feature não importa outra: as telas de "Minhas rotas" são de mentira, só para o teste ver
+// aonde chega.
 @Component({ selector: 'app-fake-my-routes', template: '<h1>Minhas rotas</h1>' })
 class FakeMyRoutes {}
+
+@Component({ selector: 'app-fake-route-form', template: '<h1>Publicar uma rota fixa</h1>' })
+class FakeRouteForm {}
 
 describe('SignIn', () => {
   let harness: RouterTestingHarness;
@@ -23,13 +27,21 @@ describe('SignIn', () => {
   let signInWithPassword: MockInstance<FakeSupabase['auth']['signInWithPassword']>;
   let page: HTMLElement;
 
-  // A tela abre pelo endereço `/entrar`, com as rotas de auth de verdade. O cliente do Supabase é
-  // o falso, sem ninguém dentro (o padrão de todos os testes, `test-providers.ts`), e responde às
-  // entradas como o teste escolher; sem escolha, a resposta não chega.
+  // A tela abre pelo endereço `/entrar`, com as rotas de auth de verdade e o parâmetro da URL
+  // entregue como `input()`, como no app (architecture.md §4). O cliente do Supabase é o falso, sem
+  // ninguém dentro (o padrão de todos os testes, `test-providers.ts`), e responde às entradas como
+  // o teste escolher; sem escolha, a resposta não chega.
   beforeEach(async () => {
     TestBed.configureTestingModule({
       providers: [
-        provideRouter([...authRoutes, { path: 'minhas-rotas', component: FakeMyRoutes }]),
+        provideRouter(
+          [
+            ...authRoutes,
+            { path: 'minhas-rotas', component: FakeMyRoutes },
+            { path: 'minhas-rotas/nova', component: FakeRouteForm },
+          ],
+          withComponentInputBinding(),
+        ),
       ],
     });
     supabase = TestBed.inject(FakeSupabase);
@@ -117,6 +129,18 @@ describe('SignIn', () => {
     });
     expect(router.url).toBe('/minhas-rotas');
     expect(page.querySelector('h1')?.textContent?.trim()).toBe('Minhas rotas');
+  });
+
+  // CA9: o `authGuard` manda quem não entrou para `/entrar` com o caminho da tela pedida
+  // (`voltar`); depois de entrar, a pessoa chega nela.
+  it('com o caminho de volta, entra e chega na tela que tinha pedido', async () => {
+    await harness.navigateByUrl('/entrar?voltar=%2Fminhas-rotas%2Fnova');
+    supabase.answerSignIn({ session: fakeSession('conta-da-ana') });
+
+    await signInAs('ana@utfpr.edu.br', 'carona2026');
+
+    expect(router.url).toBe('/minhas-rotas/nova');
+    expect(page.querySelector('h1')?.textContent?.trim()).toBe('Publicar uma rota fixa');
   });
 
   // CA2: a mesma frase para a senha errada e para o e-mail sem conta. O Supabase Auth devolve o

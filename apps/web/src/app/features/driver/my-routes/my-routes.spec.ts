@@ -104,12 +104,14 @@ describe('MyRoutes', () => {
   let httpTesting: HttpTestingController;
   let page: HTMLElement;
 
-  // O app inteiro, com a casca e o menu: a tela é aberta pelo menu, como a pessoa faz (CA16). A
-  // configuração é a do app (app.config.ts), que entrega o id da URL à tela da rota aberta pelo
-  // cartão. O teste faz o papel do servidor. Na tela da rota, as "Próximas viagens" só são
-  // desenhadas quando a pessoa desce até elas (`@defer (on viewport)`), e o jsdom não sabe o que
-  // está na tela (não tem `IntersectionObserver`): aqui ninguém desce, e o bloco fica fechado.
-  // O cliente do Supabase é o falso, com a sessão guardada da conta A, dona das rotas.
+  // O app inteiro, com a casca e o menu. A configuração é a do app (app.config.ts), que entrega o
+  // id da URL à tela da rota aberta pelo cartão. O teste faz o papel do servidor. Na tela da rota,
+  // as "Próximas viagens" só são desenhadas quando a pessoa desce até elas (`@defer (on viewport)`),
+  // e o jsdom não sabe o que está na tela (não tem `IntersectionObserver`): aqui ninguém desce, e o
+  // bloco fica fechado. O cliente do Supabase é o falso, com a sessão guardada da conta A, dona das
+  // rotas. O app abre direto em "Minhas rotas", a tela de quem já entrou (US02, CA11), e a busca
+  // dela fica esperando: cada teste a responde do jeito que quer (lista vazia, duas rotas, falha).
+  // Só o primeiro teste chega à lista pelo menu, vindo de outra tela (CA16).
   beforeEach(async () => {
     TestBed.configureTestingModule({
       providers: [
@@ -120,7 +122,7 @@ describe('MyRoutes', () => {
       deferBlockBehavior: DeferBlockBehavior.Manual,
     });
     httpTesting = TestBed.inject(HttpTestingController);
-    harness = await RouterTestingHarness.create('/criar-conta');
+    harness = await RouterTestingHarness.create('/minhas-rotas');
     page = harness.fixture.nativeElement as HTMLElement;
   });
 
@@ -199,8 +201,17 @@ describe('MyRoutes', () => {
   }
 
   // CA16: carregar é buscar as rotas e os nomes dos câmpus delas. Enquanto qualquer uma das duas
-  // buscas não volta, a tela avisa que está carregando.
+  // buscas não volta, a tela avisa que está carregando. A pessoa chega pelo menu, vindo de outra
+  // tela: o teste responde à abertura do app e vai para a de publicar ("Publicar uma rota fixa", que
+  // pede os câmpus), porque tocar no link da tela que já está aberta não navega, e nenhuma busca
+  // nova sairia.
   it('abre pelo menu e mostra "Carregando as suas rotas…" até as rotas e os câmpus chegarem', async () => {
+    await answerWithRoutes([]);
+    await tap(menuLink('Publicar uma rota fixa'));
+    await answerCampuses();
+    // Antes do toque, a pessoa está em outra tela: é o toque que abre "Minhas rotas".
+    expect(TestBed.inject(Router).url).toBe('/minhas-rotas/nova');
+
     await openFromMenu();
 
     expect(TestBed.inject(Router).url).toBe('/minhas-rotas');
@@ -218,7 +229,6 @@ describe('MyRoutes', () => {
 
   // CA16
   it('mostra um cartão por rota ativa, com o sentido, os dias, o horário e as vagas, na ordem do servidor', async () => {
-    await openFromMenu();
     await answerWithRoutes([TO_CAMPUS_ROUTE, FROM_CAMPUS_ROUTE]);
 
     expect(cardContents()).toEqual(TWO_CARDS);
@@ -229,7 +239,6 @@ describe('MyRoutes', () => {
   // CA16: tocar no cartão abre a tela da rota, que busca a rota pelo id e o nome do campus dela; o
   // teste faz o papel do servidor nas duas buscas.
   it('abre a tela da rota ao tocar no cartão dela', async () => {
-    await openFromMenu();
     await answerWithRoutes([TO_CAMPUS_ROUTE, FROM_CAMPUS_ROUTE]);
 
     await tap(cards()[1]);
@@ -245,7 +254,6 @@ describe('MyRoutes', () => {
 
   // CA16
   it('avisa "Você ainda não publicou nenhuma rota" e oferece o link "Publicar uma rota fixa" quando não há rota ativa', async () => {
-    await openFromMenu();
     await answerWithRoutes([]);
 
     expect(byText('p', NO_ROUTES)).toBeDefined();
@@ -260,7 +268,6 @@ describe('MyRoutes', () => {
   // navegador (o computador da faculdade), as rotas da primeira somem da tela, e a busca vai com a
   // conta nova.
   it('busca as rotas da conta que entrou e, quando outra conta entra no mesmo navegador, só as dela', async () => {
-    await openFromMenu();
     await answerWithRoutes([TO_CAMPUS_ROUTE, FROM_CAMPUS_ROUTE]);
     expect(cardContents()).toEqual(TWO_CARDS);
     const supabase = TestBed.inject(FakeSupabase);
@@ -280,7 +287,6 @@ describe('MyRoutes', () => {
   // CA13 da US02: a busca nunca sai sem dono. Se a sessão acaba com a tela aberta (a pessoa saiu
   // em outra aba), as rotas somem da tela e nenhuma busca sai.
   it('não busca rota nenhuma quando a sessão acaba com a tela aberta', async () => {
-    await openFromMenu();
     await answerWithRoutes([TO_CAMPUS_ROUTE]);
 
     TestBed.inject(FakeSupabase).emit('SIGNED_OUT', null);
@@ -324,7 +330,6 @@ describe('MyRoutes', () => {
   ])(
     'quando %s, avisa que não carregou e "Tentar de novo" busca as rotas outra vez',
     async (_, fail) => {
-      await openFromMenu();
       await fail();
 
       expect(alertText()).toBe(LOAD_FAILED);

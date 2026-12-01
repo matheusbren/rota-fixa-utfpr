@@ -139,7 +139,9 @@ describe('RouteForm', () => {
   // do envio (CA9). O teste faz o papel do servidor. Na tela da rota, as "Próximas viagens" só são
   // desenhadas quando a pessoa desce até elas (`@defer (on viewport)`), e o jsdom não sabe o que
   // está na tela (não tem `IntersectionObserver`): aqui ninguém desce, e o bloco fica fechado.
-  // O cliente do Supabase é o falso, com a sessão guardada da conta A, quem publica.
+  // O cliente do Supabase é o falso, com a sessão guardada da conta A, quem publica. O app abre em
+  // "Minhas rotas", a tela de quem já entrou (US02, CA11), que busca as rotas da conta: o teste
+  // responde a busca antes de a pessoa usar o menu.
   async function openApp(): Promise<void> {
     TestBed.configureTestingModule({
       providers: [
@@ -150,8 +152,18 @@ describe('RouteForm', () => {
       deferBlockBehavior: DeferBlockBehavior.Manual,
     });
     httpTesting = TestBed.inject(HttpTestingController);
-    harness = await RouterTestingHarness.create('/criar-conta');
+    harness = await RouterTestingHarness.create('/minhas-rotas');
     page = harness.fixture.nativeElement as HTMLElement;
+    await answerMyRoutesList();
+  }
+
+  // A lista de "Minhas rotas" busca as rotas ativas da conta que entrou e, depois, os nomes dos
+  // câmpus; o teste faz o papel do servidor, sem nenhuma rota.
+  async function answerMyRoutesList(): Promise<void> {
+    httpTesting.expectOne({ method: 'GET', url: ACTIVE_ROUTES_URL }).flush([]);
+    await harness.fixture.whenStable();
+    httpTesting.expectOne({ method: 'GET', url: `${environment.apiUrl}/campuses` }).flush(CAMPUSES);
+    await harness.fixture.whenStable();
   }
 
   beforeEach(openApp);
@@ -342,6 +354,13 @@ describe('RouteForm', () => {
     );
   }
 
+  // Sair pelo menu é ir para "Minhas rotas", que busca a lista da conta. O "Criar conta" do menu
+  // não serve: quem já entrou e o abre é levado para "Minhas rotas" (US02, CA11).
+  async function leaveByMenu(): Promise<void> {
+    await tap(menuLink('Minhas rotas'));
+    await answerMyRoutesList();
+  }
+
   // Fechar a aba apaga o app da memória; só o que estivesse guardado no navegador
   // (localStorage, sessionStorage) passaria para a próxima vez. Por isso a aba fechada é o
   // TestBed desmontado, e a aba nova, outro TestBed, no mesmo navegador de teste.
@@ -368,7 +387,7 @@ describe('RouteForm', () => {
 
   // CA17
   it.each([
-    ['pelo menu', () => tap(menuLink('Criar conta'))],
+    ['pelo menu', leaveByMenu],
     ['fechando a aba', closeTabAndReopen],
   ])(
     'volta em branco, sem mensagens e sem gravar nada, depois de sair %s no meio do preenchimento',
