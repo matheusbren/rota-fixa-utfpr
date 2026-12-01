@@ -4,8 +4,8 @@ import { SIGNED_IN_HOME } from './core/auth/signed-in-home';
 import { AppShell } from './core/layout/app-shell/app-shell';
 
 export const routes: Routes = [
-  // A raiz leva à tela de quem entrou, hoje "Minhas rotas". Quem não entrou passa antes pela tela
-  // de entrar (`authGuard`).
+  // A raiz leva à tela de quem entrou (`SIGNED_IN_HOME`). Quem não entrou passa antes pela tela de
+  // entrar (`authGuard`).
   { path: '', pathMatch: 'full', redirectTo: SIGNED_IN_HOME },
   {
     path: '',

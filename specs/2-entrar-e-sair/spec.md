@@ -36,7 +36,8 @@ caronas e os meus dados fiquem acessíveis só para mim.
 - [ ] **CA3 — Dado** que a conta ainda não teve o e-mail verificado, **quando** tento entrar,
       **então** vejo "Sua conta ainda não foi verificada. Abra o link que enviamos para o seu
       e-mail." com o botão "Reenviar e-mail de verificação"; **quando** toco nele, **então**
-      vejo "E-mail reenviado".
+      vejo "E-mail reenviado"; se o reenvio falhar, vejo "Não foi possível reenviar agora.
+      Tente de novo." e posso tocar de novo.
 - [ ] **CA4 — Dado** que o e-mail ou a senha estão em branco, **quando** olho o formulário,
       **então** o botão "Entrar" está desabilitado e nada é enviado. Maiúsculas e espaços nas
       pontas do e-mail não contam, como no cadastro.
@@ -76,7 +77,11 @@ caronas e os meus dados fiquem acessíveis só para mim.
 - [ ] **CA15 — Dado** que tento criar conta com um e-mail que já tem conta, **quando**
       confirmo, **então** vejo "Este e-mail já tem conta" com o link "Entrar", como hoje
       (US01, CA6), e nenhuma conta duplicada é criada. As demais regras do cadastro (US01,
-      CA4, CA5, CA8 e CA9) continuam valendo.
+      CA4, CA5, CA8 e CA9) continuam valendo. O "Este e-mail já tem conta" depende da
+      verificação desligada: com ela ligada, o Supabase Auth não diz que o e-mail já tem conta,
+      e vejo a mensagem de verificação do CA14, ainda sem conta duplicada. O CA7 da US01 (o
+      cadastro de um e-mail com conta pendente) deixou de valer pelo mesmo motivo: o aviso de
+      conta pendente e o reenvio ficam só na tela de entrar (CA3).
 
 ## Fora de escopo
 

@@ -19,7 +19,7 @@ export const authGuard: CanActivateFn = async (_route, state) => {
   );
 };
 
-// Com sessão, `/entrar` e `/criar-conta` levam à tela de quem entrou, hoje "Minhas rotas" (US02,
+// Com sessão, `/entrar` e `/criar-conta` levam à tela de quem entrou, o `SIGNED_IN_HOME` (US02,
 // CA11).
 export const guestGuard: CanActivateFn = async () => {
   const auth = inject(AuthService);

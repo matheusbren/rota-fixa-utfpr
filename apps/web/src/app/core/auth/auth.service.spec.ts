@@ -188,8 +188,7 @@ describe('AuthService', () => {
     });
   });
 
-  // US02, CA3 (e US01, CA7): a conta pendente pede de novo o e-mail de verificação, pelo Supabase
-  // Auth. A tela recebe só o resultado, nunca o erro técnico: `sent` quando o e-mail saiu e
+  // US02, CA3: a conta pendente pede de novo o e-mail de verificação, pelo Supabase Auth. A tela recebe só o resultado, nunca o erro técnico: `sent` quando o e-mail saiu e
   // `failed` quando não saiu, para avisar a falha em vez de ficar em silêncio (PRD §7).
   describe('o reenvio do e-mail de verificação', () => {
     let auth: AuthService;

@@ -102,7 +102,9 @@ export class AuthService {
   //   o Supabase Auth devolve, disfarçado, para um e-mail que já tem conta: ele nunca diz que a
   //   conta existe nem que está pendente (decisão do plano, Tarefa 7);
   // - qualquer outro erro, inclusive a conexão que cai, ou o erro que o SDK lança: `failed` (US01,
-  //   CA9). A tela não recebe o erro técnico.
+  //   CA9). A tela não recebe o erro técnico. O erro lançado na saída depois do cadastro (o
+  //   armazenamento do navegador falhando, por exemplo) também vira `failed`, com a conta já
+  //   criada: tentar de novo cai no "Este e-mail já tem conta" (CA15).
   signUp({ fullName, email, password }: SignUpData): Observable<SignUpResult> {
     return defer(() =>
       this.supabase.auth.signUp({

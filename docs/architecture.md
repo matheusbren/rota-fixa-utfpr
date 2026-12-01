@@ -1,8 +1,8 @@
 # 🛠️ Architecture / SSD
 
 **Projeto:** Rota Fixa UTFPR
-**Versão:** 1.3.0
-**Última atualização:** 29/11/2026
+**Versão:** 1.4.0
+**Última atualização:** 01/12/2026
 
 > 🤖 **O `prd.md` responde _o quê_ o produto faz. Este responde _onde as coisas
 > moram e como se chamam_.** Detalhe de tela — rota, componente, contrato —
@@ -76,12 +76,15 @@
     **`@supabase/supabase-js`** (linha 2; a 2.119 quando entrou) **apenas para
     o Auth** (cadastro, entrada, saída, renovação da sessão). O CRUD continua
     por `HttpClient`: no json-server até a Atividade 15 e, depois, contra a
-    API REST do Supabase.
+    API REST do Supabase. O SDK vai no pacote de abertura do app, porque os
+    guards leem a sessão antes da primeira tela: o aviso de tamanho do pacote
+    inicial no `angular.json` subiu de 500 kB para 700 kB por isso (o pacote
+    ficou com 606 kB), e o erro continua em 1 MB (US02).
 - **PWA:** `manifest.webmanifest` — ícones, cores de tema, splash, standalone, offline (ID3). Vem do pacote oficial `@angular/pwa` (`ng add`), que também instala o `@angular/service-worker`; os valores do manifest estão no `design-tokens.md` (Identidade PWA). A agenda sem conexão (US17) é um `dataGroup` do service worker com estratégia `freshness` para as leituras da agenda — nenhuma biblioteca de cache além dessa.
 - **Formulários:** Reactive Forms (ID24). Os Signal Forms da linha 22 ainda são novos e a documentação recomenda Reactive Forms quando se quer estabilidade; a ficha cobra Reactive Forms pelo nome.
 - **Datas, horas e dinheiro:** `DatePipe`, `CurrencyPipe` e o locale `pt-BR` do próprio Angular (`registerLocaleData` + `LOCALE_ID`). Nenhuma biblioteca de datas.
 - **Fontes e ícones:** Overpass e Material Symbols Rounded pelo Google Fonts, sem pacote npm.
-- **Testes e lint:** **Vitest**, o padrão do gerador do Angular (o Karma dos tutoriais antigos não entra), com os testes em `*.spec.ts` ao lado do arquivo testado (ID33). Da raiz: `npm test` roda a suíte e `npm run lint` roda o lint. O linter não vem no `ng new`: o setup instala o oficial (`ng add angular-eslint`), mais Prettier e `eslint-config-prettier` na raiz.
+- **Testes e lint:** **Vitest**, o padrão do gerador do Angular (o Karma dos tutoriais antigos não entra), com os testes em `*.spec.ts` ao lado do arquivo testado (ID33). Da raiz: `npm test` roda a suíte e `npm run lint` roda o lint. O linter não vem no `ng new`: o setup instala o oficial (`ng add angular-eslint`), mais Prettier e `eslint-config-prettier` na raiz. Nenhum teste fala com o Supabase de verdade: o cliente falso (`core/auth/testing/fake-supabase.ts`) é o padrão de todos os testes, pelo `providersFile` do `angular.json` (`apps/web/src/test-providers.ts`), e o teste que precisa de uma sessão escolhe a sua com `provideFakeSupabase({ session })` (US02).
 - **Deploy:** Vercel, a partir da `main` (E3).
 - **Fora da stack, de propósito:** biblioteca de estado (NgRx e afins — signals nos Services bastam para o tamanho do app), biblioteca de componentes além do DaisyUI, biblioteca de mapa (o ponto de encontro é texto, PRD §6) e qualquer SDK de pagamento (RN16).
 
@@ -390,7 +393,7 @@ são os do mapa.
 | :-------- | :-------------------- | :------ |
 | `core/layout/` | `app-shell` (o seletor já é `app-shell`), `top-bar`, `side-nav`, `footer`, `offline-page` | Moldura do app: uma instância, presente em quase toda tela |
 | `shared/ui/` | `route-plate`, `weekday-strip`, `weekday-picker`, `segmented-control`, `seat-meter`, `status-tag`, `trip-list`, `form-field`, `banner`, `offline-banner` | Aparecem em dois ou mais domínios (ex.: `route-plate` na busca, no detalhe e em minhas rotas) ou não conhecem domínio nenhum (ex.: `segmented-control`, que recebe as opções e devolve a escolhida) |
-| `features/auth/` | `sign-in`, `sign-up`, `brand-hero` | Só existem antes de entrar |
+| `features/auth/` | `sign-in`, `sign-up`, `resend-verification`, `brand-hero` | Só existem antes de entrar (a caixa de reenvio do e-mail de verificação está só na tela de entrar, US02) |
 | `features/agenda/` | `agenda`, `week-board`, `trip-card`, `release-seat-dialog` | Só na agenda (o `week-board` é a agenda no desktop largo) |
 | `features/search/` | `route-search`, `search-filters`, `route-list`, `route-detail`, `driver-card`, `contact-card`, `subscribe-panel` | Encontrar uma rota e decidir assinar |
 | `features/driver/` | `route-form`, `my-routes`, `route-card`, `trip-row`, `cancel-trip-dialog`, `trip-boarding`, `trip-summary`, `passenger-list`, `passenger-row` | Tudo o que só o motorista vê |
@@ -448,7 +451,7 @@ carregada só quando a pessoa entra nela (`loadChildren` / `loadComponent`).
 
 | URL | Tela (`app-…`) | Feature | Acesso | Resolver |
 | :-- | :------------- | :------ | :----- | :------- |
-| `/` | — | — | redireciona para `/agenda` | — |
+| `/` | — | — | redireciona para `/minhas-rotas` até a agenda existir (US08); depois, para `/agenda` | — |
 | `/entrar` | `sign-in` | `auth` | `guestGuard` | — |
 | `/criar-conta` | `sign-up` | `auth` | `guestGuard` | — |
 | `/agenda` | `agenda` | `agenda` | `authGuard` | — |
@@ -469,7 +472,11 @@ classes (ID19), em `core/auth/` e ao lado da feature que os usa:
 
 - `authGuard`: sem sessão, leva para `/entrar?voltar=<url pedida>` e, depois
   de entrar, devolve a pessoa à tela pedida (US02).
-- `guestGuard`: com sessão, `/entrar` e `/criar-conta` levam para `/agenda`.
+- `guestGuard`: com sessão, `/entrar` e `/criar-conta` levam para a tela de
+  quem entrou, a mesma da raiz: `/minhas-rotas` até a agenda existir (US08).
+  O endereço mora num lugar só, o `SIGNED_IN_HOME`
+  (`core/auth/signed-in-home.ts`), que a raiz, o `guestGuard` e a tela de
+  entrar usam.
 - `adminGuard`: só o papel administrador passa (US19).
 - "Dono da rota" e "motorista da viagem" são guards da feature `driver`.
   **Guard é conforto de navegação, não segurança:** a regra de verdade é a
@@ -763,8 +770,8 @@ erDiagram
 
 | Domínio | Rota | Guard | Dados (service) | US |
 | :------ | :--- | :---- | :-------------- | :-- |
-| `auth` | `/criar-conta` | — (o `guestGuard` chega com a US02) | `AuthService` → `UsersService` (`/users`) | US01 |
-| `driver` | `/minhas-rotas` e `/minhas-rotas/nova` | — (o `authGuard` chega com a US02, `TODO #2`) | `FixedRoutesService` (`/fixed_routes`), `CampusesService` (`/campuses`), `PostalCodeService` (ViaCEP), `AuthService` (a pessoa da sessão) | US04 |
+| `auth` | `/entrar` e `/criar-conta` | `guestGuard` | `AuthService` → Supabase Auth (pelo SDK; nada vai para a coleção `users` do `db.json`) | US01, US02 |
+| `driver` | `/minhas-rotas` e `/minhas-rotas/nova` | `authGuard` | `FixedRoutesService` (`/fixed_routes`), `CampusesService` (`/campuses`), `PostalCodeService` (ViaCEP), `AuthService` (a pessoa da sessão) | US04 |
 | `search` | `/rotas/:routeId` | — (o motorista chega pelo envio do formulário ou por "Minhas rotas") | `FixedRoutesService`, `CampusesService` | US04 |
 
 ---
@@ -782,6 +789,7 @@ erDiagram
 | 26/11/2026 | 1.2.0 | US04 (#4): id à mão no `db.json` não é só de dígitos (§2); a falha de API de terceiros é traduzida por quem chama, e os interceptors só agem no `environment.apiUrl` (§2.1); sufixos `.service.ts` e `.pipe.ts` (§2.3); `weekday-picker`, `segmented-control` e `route-card` no mapa, sem `direction-toggle` e `seat-stepper` (§3); nome do parâmetro da URL no `input()` (§4); o endereço fixo do ViaCEP mora no Service (§5.3); duas linhas da US04 no mapa (§6) |
 | 26/11/2026 | 1.2.1 | US04 (#4), pendências da auditoria final: a caixa que não conhece domínio nenhum também sobe para `shared/ui/`, como o `weekday-picker` e o `segmented-control`, desde o primeiro uso, e o `trip-list` ainda não nasceu (§3); a tela da rota não tem resolver, que fica para as telas que precisam do dado para abrir (§4); na E2 as viagens são calculadas na tela da rota, e a gravação em `trips` nasce com a assinatura, com o nome `FixedRoutesService` corrigido (§5.1); o `AuthService` na linha `driver` do mapa (§6) |
 | 29/11/2026 | 1.3.0 | Atividade 14 (`chore/supabase-auth`): o Supabase Auth entra antes dos dados, uma troca de cada vez (§2); `@supabase/supabase-js` na Stack, só para o Auth (§2); a sessão, o cliente por `InjectionToken`, o erro pelo `error.code`, o domínio da UTFPR no formulário e o Confirm email desligado no desenvolvimento (§2.1); o `authInterceptor` nasce com o Auth, levando o token ao `apiUrl` (§2.1); o projeto no Supabase e a fase da Atividade 14 na tabela de ambientes (§5.3); a conta pendente pelo `email_not_confirmed` do Supabase Auth, sem o `emailVerified` do `db.json` (§5.1) |
+| 01/12/2026 | 1.4.0 | US02 (#2): o SDK do Supabase na abertura e o aviso do pacote inicial em 700 kB; o cliente falso do Supabase como padrão de todos os testes (§2); a caixa `resend-verification` em `features/auth/` (§3); a raiz e o `guestGuard` levam a `/minhas-rotas` até a agenda existir, pelo `SIGNED_IN_HOME` (§4); os guards chegaram, e a conta vai para o Supabase Auth, não mais para `/users` (§6) |
 
 ---
 
