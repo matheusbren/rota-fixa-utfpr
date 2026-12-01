@@ -41,10 +41,15 @@
     >
       Reenviar e-mail de verificação
     </button>
-    @if (resent()) {
+    @if (resendResult() === 'sent') {
       <p class="text-body-strong text-success">E-mail reenviado</p>
     }
   </div>
+  @if (resendResult() === 'failed') {
+    <p role="alert" class="rounded-md border border-error bg-danger-soft p-4 text-body text-error">
+      Não foi possível reenviar agora. Tente de novo.
+    </p>
+  }
 } @else {
   <form class="flex flex-col gap-3" [formGroup]="form" (ngSubmit)="submit()">
     <app-form-field label="Nome completo" controlId="sign-up-full-name">

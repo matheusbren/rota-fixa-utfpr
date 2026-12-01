@@ -120,7 +120,7 @@
     `features/auth/auth.routes.ts`, `core/auth/auth.service.ts` e `.spec.ts`,
     `core/auth/supabase.ts`, `core/auth/testing/fake-supabase.ts`.
 
-- [ ] **Tarefa 4 — Avisar a conta pendente ao entrar**
+- [x] **Tarefa 4 — Avisar a conta pendente ao entrar**
   - Cobre: CA3
   - Teste primeiro: em `sign-in.spec.ts`, com `email_not_confirmed`, aparece "Sua conta
     ainda não foi verificada. Abra o link que enviamos para o seu e-mail." com o botão
@@ -169,11 +169,20 @@
     de verificação de hoje; com `user_already_exists`, "Este e-mail já tem conta" com o
     link "Entrar"; com falha, a mensagem de hoje. Falha antes porque o cadastro grava na
     coleção `users` do json-server.
+  - Junto (destinos da revisão da Tarefa 4, aceitos pelo Matheus): a caixa de reenvio do
+    e-mail de verificação, hoje escrita no cadastro e na entrada, vira um componente só em
+    `features/auth/`, usado pelas duas telas e recriado a cada tentativa, com o próprio fluxo
+    de pedidos (um `exhaustMap` por tentativa). Testes: um `resend` que não responde não
+    impede o reenvio da tentativa seguinte (o falso ganha esse modo, como o
+    `signInWithPassword` já tem); e o "Não foi possível reenviar agora. Tente de novo." também
+    some numa nova tentativa, como o "E-mail reenviado". Sai o `TODO #2` velho do
+    `sign-up.html` que diz que `/entrar` ainda não existe.
   - Arquivos previstos: `core/auth/auth.service.ts` e `.spec.ts`,
     `features/auth/sign-up/sign-up.ts`, `.html` e `.spec.ts`, `core/data/users.service.ts`
     (sai), `core/models/user.ts`, `core/auth/supabase.ts` e
     `core/auth/testing/fake-supabase.ts` (o `signUp` e o `signOut` entram no tipo do cliente e
-    no falso).
+    no falso); a caixa de reenvio comum (`.ts`, `.html` e `.spec.ts`, em `features/auth/`) e
+    `features/auth/sign-in/sign-in.ts`, `.html` e `.spec.ts`, que passam a usá-la.
 
 - [ ] **Tarefa 8 — Sair, e o menu de quem entrou** _(Guilherme)_
   - Cobre: CA1 (o menu), CA8

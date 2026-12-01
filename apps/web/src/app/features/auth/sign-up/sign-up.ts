@@ -54,20 +54,20 @@ export class SignUp {
   }
 
   // Cada toque em "Reenviar e-mail de verificação" soma um pedido: um contador, e não um
-  // booleano, para cada toque virar um novo reenvio. A tela não limita os reenvios; o limite
-  // só chega com o Supabase Auth (spec, "Fora de escopo").
+  // booleano, para cada toque virar um novo reenvio. A tela não limita os reenvios: quem limita é
+  // o Supabase Auth, e o reenvio que ele barra chega como falha.
   private readonly resendRequests = signal(0);
 
-  protected readonly resent = toSignal(
+  // O resultado do último reenvio: `sent` mostra "E-mail reenviado"; `failed` avisa a falha, e o
+  // botão continua lá para outra tentativa.
+  protected readonly resendResult = toSignal(
     toObservable(this.resendRequests).pipe(
       filter((count) => count > 0),
       // O reenvio vai para o e-mail do envio que deu `pending`: a tela já o tem.
       map(() => this.submission()?.email),
       filter((email) => email !== undefined),
       exhaustMap((email) => this.auth.resendVerification(email)),
-      map(() => true),
     ),
-    { initialValue: false },
   );
 
   protected resend(): void {

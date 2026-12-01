@@ -82,6 +82,10 @@ describe('SignIn', () => {
     return page.querySelector('[role="alert"]')?.textContent?.trim();
   }
 
+  function statusText(): string | undefined {
+    return page.querySelector('[role="status"]')?.textContent?.trim();
+  }
+
   it('abre a tela de entrar em /entrar', () => {
     expect(page.querySelector('h1')?.textContent?.trim()).toBe('Entrar');
   });
@@ -126,6 +130,90 @@ describe('SignIn', () => {
     expect(router.url).toBe('/entrar');
     expect(field('E-mail institucional').value).toBe('ana@utfpr.edu.br');
     expect(field('Senha').value).toBe('');
+  });
+
+  // CA3: a conta pendente (só existe com a verificação de e-mail ligada) não entra e pode pedir o
+  // e-mail de verificação de novo. O reenvio vai para o e-mail digitado, normalizado como na
+  // entrada.
+  it('com a conta pendente, avisa que falta verificar e reenvia o e-mail de verificação', async () => {
+    const resend = vi.spyOn(supabase.auth, 'resend');
+    supabase.answerSignIn({ error: fakeAuthError('email_not_confirmed') });
+
+    await signInAs('Ana@UTFPR.edu.br', 'carona2026');
+
+    expect(statusText()).toContain(
+      'Sua conta ainda não foi verificada. Abra o link que enviamos para o seu e-mail.',
+    );
+    expect(alertText()).toBeUndefined();
+    expect(router.url).toBe('/entrar');
+    expect(page.textContent).not.toContain('E-mail reenviado');
+    expect(resend).not.toHaveBeenCalled();
+
+    await tap(button('Reenviar e-mail de verificação'));
+
+    expect(resend).toHaveBeenCalledExactlyOnceWith({ type: 'signup', email: 'ana@utfpr.edu.br' });
+    expect(statusText()).toContain('E-mail reenviado');
+  });
+
+  // CA3: o "E-mail reenviado" é da tentativa de entrar em que o reenvio foi pedido. A tentativa
+  // seguinte, mesmo pendente, começa sem ele: com outro e-mail, nada foi enviado para ele ainda.
+  it.each([
+    ['com o mesmo e-mail', 'ana@utfpr.edu.br'],
+    ['com outro e-mail', 'bruno@utfpr.edu.br'],
+  ])(
+    'depois de um reenvio, uma nova tentativa pendente %s não diz que reenviou',
+    async (_, nextEmail) => {
+      const resend = vi.spyOn(supabase.auth, 'resend');
+      supabase.answerSignIn({ error: fakeAuthError('email_not_confirmed') });
+      await signInAs('ana@utfpr.edu.br', 'carona2026');
+      await tap(button('Reenviar e-mail de verificação'));
+      expect(statusText()).toContain('E-mail reenviado');
+
+      await signInAs(nextEmail, 'carona2026');
+
+      expect(signInWithPassword).toHaveBeenCalledTimes(2);
+      expect(statusText()).toContain(
+        'Sua conta ainda não foi verificada. Abra o link que enviamos para o seu e-mail.',
+      );
+      expect(page.textContent).not.toContain('E-mail reenviado');
+
+      await tap(button('Reenviar e-mail de verificação'));
+
+      expect(resend).toHaveBeenCalledTimes(2);
+      expect(resend).toHaveBeenLastCalledWith({ type: 'signup', email: nextEmail });
+      expect(statusText()).toContain('E-mail reenviado');
+    },
+  );
+
+  // CA3, quando o reenvio falha: a tela avisa, sem dizer que reenviou, e o botão continua lá para
+  // outra tentativa (PRD §7: nenhuma ação de rede falha em silêncio). O reenvio seguinte que dá
+  // certo tira o aviso; o que falha depois de dar certo tira o "E-mail reenviado".
+  it('quando o reenvio falha, avisa, não diz que reenviou e deixa tocar de novo', async () => {
+    const resend = vi.spyOn(supabase.auth, 'resend');
+    supabase.answerSignIn({ error: fakeAuthError('email_not_confirmed') });
+    supabase.answerResend({ error: fakeAuthError('over_email_send_rate_limit', 429) });
+    await signInAs('ana@utfpr.edu.br', 'carona2026');
+
+    await tap(button('Reenviar e-mail de verificação'));
+
+    expect(resend).toHaveBeenCalledTimes(1);
+    expect(alertText()).toBe('Não foi possível reenviar agora. Tente de novo.');
+    expect(page.textContent).not.toContain('E-mail reenviado');
+    expect(button('Reenviar e-mail de verificação')?.disabled).toBe(false);
+
+    supabase.answerResend({ error: null });
+    await tap(button('Reenviar e-mail de verificação'));
+
+    expect(resend).toHaveBeenCalledTimes(2);
+    expect(statusText()).toContain('E-mail reenviado');
+    expect(alertText()).toBeUndefined();
+
+    supabase.answerResend({ error: fakeNetworkError() });
+    await tap(button('Reenviar e-mail de verificação'));
+
+    expect(resend).toHaveBeenCalledTimes(3);
+    expect(alertText()).toBe('Não foi possível reenviar agora. Tente de novo.');
+    expect(page.textContent).not.toContain('E-mail reenviado');
   });
 
   // CA5: a resposta ainda não chegou (sem resposta escolhida, o falso não responde).

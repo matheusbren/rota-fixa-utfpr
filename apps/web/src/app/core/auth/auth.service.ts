@@ -15,6 +15,8 @@ export type SignUpResult = 'created' | 'active' | 'pending' | 'failed';
 
 export type SignInResult = 'signed-in' | 'invalid' | 'unverified' | 'failed';
 
+export type ResendResult = 'sent' | 'failed';
+
 // O que a resposta da entrada quer dizer para a tela, pelo `error.code` do Supabase Auth e nunca
 // pela `message`, que vem em inglês (architecture.md §2.1). A senha errada e o e-mail sem conta
 // chegam com o mesmo `invalid_credentials` (US02, CA2). Qualquer outro erro, inclusive a conexão
@@ -111,10 +113,16 @@ export class AuthService {
     );
   }
 
-  // O tipo já recebe o e-mail da conta pendente, para a troca da E3 não mexer na tela
-  // (architecture.md §2.1). A função da E2 não declara o parâmetro porque não o usa.
-  // TODO #20: na E2 nenhum e-mail é enviado (spec, "Assume que"), então o reenvio só devolve
-  // sucesso. Com o Supabase Auth, ele pede o reenvio de verdade para esse e-mail, normalizado
-  // como no `signUp` (a tela entrega o que a pessoa digitou).
-  readonly resendVerification: (email: string) => Observable<void> = () => of(undefined);
+  // Pede ao Supabase Auth um novo e-mail de verificação para a conta pendente (US01, CA7; US02,
+  // CA3), com o e-mail normalizado como na entrada (a tela entrega o que a pessoa digitou). A tela
+  // recebe só o resultado, nunca o erro técnico: `sent` quando o e-mail saiu, `failed` quando o SDK
+  // devolve ou lança um erro, para a tela avisar a falha em vez de ficar em silêncio (PRD §7).
+  resendVerification(email: string): Observable<ResendResult> {
+    return defer(() =>
+      this.supabase.auth.resend({ type: 'signup', email: normalizeEmail(email) }),
+    ).pipe(
+      map(({ error }): ResendResult => (error === null ? 'sent' : 'failed')),
+      catchError(() => of<ResendResult>('failed')),
+    );
+  }
 }

@@ -8,7 +8,12 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { environment } from '../../../../environments/environment';
 import { AuthService } from '../../../core/auth/auth.service';
-import { provideFakeSupabase } from '../../../core/auth/testing/fake-supabase';
+import {
+  FakeSupabase,
+  fakeAuthError,
+  fakeNetworkError,
+  provideFakeSupabase,
+} from '../../../core/auth/testing/fake-supabase';
 import { SignUp } from './sign-up';
 
 describe('SignUp', () => {
@@ -206,12 +211,8 @@ describe('SignUp', () => {
     httpTesting.expectNone({ method: 'POST', url: `${environment.apiUrl}/users` });
   });
 
-  // CA7. A conta pendente também não recebe o "já tem conta" do CA6, que a empurraria para
-  // a tela de entrar, onde ela não consegue entrar (spec, "Abandono no meio").
-  it('avisa que falta verificar o e-mail, não grava outra conta e reenvia o e-mail', async () => {
-    // Na E2 o reenvio não sai pela rede. O que a tela garante é entregar ao service o e-mail
-    // da conta pendente, para onde a E3 reenvia sem mexer na tela (architecture.md §2.1).
-    const resendVerification = vi.spyOn(TestBed.inject(AuthService), 'resendVerification');
+  // CA7: o e-mail digitado já tem conta, pendente de verificação.
+  async function signUpWithPendingAccount(): Promise<void> {
     await fillIn('Nome completo', 'Ana Souza');
     await fillIn('E-mail institucional', 'ana@utfpr.edu.br');
     await fillIn('Senha', 'carona2026');
@@ -229,6 +230,15 @@ describe('SignUp', () => {
       },
     ]);
     await fixture.whenStable();
+  }
+
+  // CA7. A conta pendente também não recebe o "já tem conta" do CA6, que a empurraria para
+  // a tela de entrar, onde ela não consegue entrar (spec, "Abandono no meio").
+  it('avisa que falta verificar o e-mail, não grava outra conta e reenvia o e-mail', async () => {
+    // O reenvio vai ao Supabase Auth (aqui, o falso, que por padrão responde que o e-mail saiu). O
+    // que a tela garante é entregar ao service o e-mail da conta pendente.
+    const resendVerification = vi.spyOn(TestBed.inject(AuthService), 'resendVerification');
+    await signUpWithPendingAccount();
 
     httpTesting.expectNone({ method: 'POST', url: `${environment.apiUrl}/users` });
     expect(page.textContent).not.toContain('Este e-mail já tem conta');
@@ -242,6 +252,41 @@ describe('SignUp', () => {
 
     expect(resendVerification).toHaveBeenCalledWith('ana@utfpr.edu.br');
     expect(page.querySelector('[role="status"]')?.textContent).toContain('E-mail reenviado');
+  });
+
+  // CA7, quando o reenvio falha: a tela avisa, sem dizer que reenviou, e o botão continua lá para
+  // outra tentativa (PRD §7: nenhuma ação de rede falha em silêncio). O reenvio seguinte que dá
+  // certo tira o aviso; o que falha depois de dar certo tira o "E-mail reenviado".
+  it('quando o reenvio falha, avisa, não diz que reenviou e deixa tocar de novo', async () => {
+    const supabase = TestBed.inject(FakeSupabase);
+    const resend = vi.spyOn(supabase.auth, 'resend');
+    supabase.answerResend({ error: fakeAuthError('over_email_send_rate_limit', 429) });
+    await signUpWithPendingAccount();
+
+    await tap(button('Reenviar e-mail de verificação'));
+
+    expect(resend).toHaveBeenCalledTimes(1);
+    expect(page.querySelector('[role="alert"]')?.textContent?.trim()).toBe(
+      'Não foi possível reenviar agora. Tente de novo.',
+    );
+    expect(page.textContent).not.toContain('E-mail reenviado');
+    expect(button('Reenviar e-mail de verificação')?.disabled).toBe(false);
+
+    supabase.answerResend({ error: null });
+    await tap(button('Reenviar e-mail de verificação'));
+
+    expect(resend).toHaveBeenCalledTimes(2);
+    expect(page.querySelector('[role="status"]')?.textContent).toContain('E-mail reenviado');
+    expect(page.querySelector('[role="alert"]')).toBeNull();
+
+    supabase.answerResend({ error: fakeNetworkError() });
+    await tap(button('Reenviar e-mail de verificação'));
+
+    expect(resend).toHaveBeenCalledTimes(3);
+    expect(page.querySelector('[role="alert"]')?.textContent?.trim()).toBe(
+      'Não foi possível reenviar agora. Tente de novo.',
+    );
+    expect(page.textContent).not.toContain('E-mail reenviado');
   });
 
   // CA8. A busca do e-mail já respondeu e o POST segue sem resposta: a conta está sendo gravada.

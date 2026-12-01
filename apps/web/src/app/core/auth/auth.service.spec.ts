@@ -1,10 +1,11 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, lastValueFrom, toArray } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { AuthService, SignInResult } from './auth.service';
 import {
+  FakeResendAnswer,
   FakeSignInAnswer,
   FakeSupabase,
   FakeSupabaseOptions,
@@ -155,6 +156,58 @@ describe('AuthService', () => {
       const result = await firstValueFrom(auth.signIn('ana@utfpr.edu.br', 'carona2026'));
 
       expect(result).toBe('failed');
+    });
+  });
+
+  // US02, CA3 (e US01, CA7): a conta pendente pede de novo o e-mail de verificação, pelo Supabase
+  // Auth. A tela recebe só o resultado, nunca o erro técnico: `sent` quando o e-mail saiu e
+  // `failed` quando não saiu, para avisar a falha em vez de ficar em silêncio (PRD §7).
+  describe('o reenvio do e-mail de verificação', () => {
+    let auth: AuthService;
+    let supabase: FakeSupabase;
+
+    beforeEach(() => {
+      auth = setUp();
+      supabase = TestBed.inject(FakeSupabase);
+    });
+
+    // O e-mail é o que a pessoa digitou, normalizado como na entrada e no cadastro. Chama o service
+    // direto porque o <input type="email"> da tela já tira os espaços sozinho.
+    it('pede o e-mail de verificação do cadastro, com o e-mail sem os espaços das pontas e em minúsculas, e devolve `sent`', async () => {
+      const resend = vi.spyOn(supabase.auth, 'resend');
+
+      const results = await lastValueFrom(
+        auth.resendVerification('  Ana@UTFPR.edu.br ').pipe(toArray()),
+      );
+
+      expect(resend).toHaveBeenCalledExactlyOnceWith({ type: 'signup', email: 'ana@utfpr.edu.br' });
+      expect(results).toEqual(['sent']);
+    });
+
+    // A tradução não olha o `error.code`: qualquer recusa ou queda é a mesma falha para a tela.
+    it.each<[string, FakeResendAnswer]>([
+      ['o excesso de reenvios', { error: fakeAuthError('over_email_send_rate_limit', 429) }],
+      ['o servidor que falha', { error: fakeAuthError('unexpected_failure', 500) }],
+      ['a conexão que cai', { error: fakeNetworkError() }],
+    ])('traduz %s em `failed`', async (_, answer) => {
+      supabase.answerResend(answer);
+
+      const results = await lastValueFrom(
+        auth.resendVerification('ana@utfpr.edu.br').pipe(toArray()),
+      );
+
+      expect(results).toEqual(['failed']);
+    });
+
+    // Um erro que o SDK não conhece ele lança, em vez de devolver na resposta.
+    it('traduz o erro lançado pelo cliente em `failed`', async () => {
+      vi.spyOn(supabase.auth, 'resend').mockRejectedValue(new TypeError('falhou'));
+
+      const results = await lastValueFrom(
+        auth.resendVerification('ana@utfpr.edu.br').pipe(toArray()),
+      );
+
+      expect(results).toEqual(['failed']);
     });
   });
 

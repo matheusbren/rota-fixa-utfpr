@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
-import { exhaustMap, filter, startWith } from 'rxjs';
+import { exhaustMap, filter, map, startWith } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { FormField } from '../../../shared/ui/form-field/form-field';
 
@@ -69,5 +69,40 @@ export class SignIn {
 
   protected submit(): void {
     this.submission.set(this.form.getRawValue());
+  }
+
+  // Cada toque em "Reenviar e-mail de verificação" soma um pedido, como no cadastro (US01): um
+  // contador, e não um booleano, para cada toque virar um novo reenvio (CA3).
+  private readonly resendRequests = signal(0);
+
+  // O resultado de cada reenvio (`sent` ou `failed`), junto com a tentativa de entrar em que ele foi
+  // pedido. Na falha, o botão continua lá para outra tentativa.
+  private readonly resendOutcome = toSignal(
+    toObservable(this.resendRequests).pipe(
+      filter((count) => count > 0),
+      // O reenvio vai para o e-mail da entrada que deu `unverified`, como a pessoa o digitou; o
+      // AuthService o normaliza.
+      map(() => this.submission()),
+      filter((attempt) => attempt !== undefined),
+      exhaustMap((attempt) =>
+        this.auth.resendVerification(attempt.email).pipe(map((result) => ({ attempt, result }))),
+      ),
+    ),
+  );
+
+  // Diferente do cadastro, o formulário fica na tela e a pessoa pode entrar de novo. O resultado do
+  // reenvio ("E-mail reenviado" ou o aviso de falha) é só da tentativa em que ele foi pedido: cada
+  // toque em "Entrar" é uma tentativa nova (`submission`), que começa sem ele, mesmo que volte
+  // pendente de novo (CA3).
+  protected readonly resendResult = computed(() => {
+    const outcome = this.resendOutcome();
+    if (outcome === undefined || outcome.attempt !== this.submission()) {
+      return undefined;
+    }
+    return outcome.result;
+  });
+
+  protected resend(): void {
+    this.resendRequests.update((count) => count + 1);
   }
 }

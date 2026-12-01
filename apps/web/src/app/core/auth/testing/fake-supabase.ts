@@ -19,6 +19,13 @@ export type FakeSignInAnswer =
   // devolve o erro na resposta, sem lançar (`fakeAuthError`, `fakeNetworkError`).
   | { error: AuthError };
 
+// Como o reenvio do e-mail de verificação (`resend`) responde, escolhido pelo teste: o e-mail saiu
+// (`error: null`) ou o Supabase Auth o recusou, ou a conexão caiu (`fakeAuthError`,
+// `fakeNetworkError`).
+export interface FakeResendAnswer {
+  error: AuthError | null;
+}
+
 export interface FakeSupabaseOptions {
   // A sessão guardada no navegador quando o app abre. Sem ela, ninguém entrou.
   session?: Session | null;
@@ -40,6 +47,9 @@ export class FakeSupabase implements SupabaseAuth {
   // A resposta das entradas, escolhida pelo teste com `answerSignIn`. Sem ela, a resposta não
   // chega, como numa conexão que não responde.
   private signInAnswer: FakeSignInAnswer | undefined;
+  // A resposta dos reenvios, escolhida pelo teste com `answerResend`. Sem ela, o e-mail sai: a tela
+  // de cadastro (US01) reenvia pelo AuthService de verdade e espera ver "E-mail reenviado".
+  private resendAnswer: FakeResendAnswer = { error: null };
 
   constructor({ session = null, delayInitialSession = false }: FakeSupabaseOptions = {}) {
     this.session = session;
@@ -83,11 +93,26 @@ export class FakeSupabase implements SupabaseAuth {
       this.emit('SIGNED_IN', answer.session);
       return { data: { user: answer.session.user, session: answer.session }, error: null };
     },
+
+    // A resposta chega depois da chamada, numa Promise, como a da rede; sem evento de sessão para
+    // anunciar, ela não espera mais nada. Como o SDK, o erro vem na resposta, sem lançar.
+    resend: async () => {
+      const { error } = this.resendAnswer;
+      if (error !== null) {
+        return { data: { user: null, session: null }, error };
+      }
+      return { data: { user: null, session: null }, error: null };
+    },
   };
 
   // Escolhe como as próximas entradas respondem.
   answerSignIn(answer: FakeSignInAnswer): void {
     this.signInAnswer = answer;
+  }
+
+  // Escolhe como os próximos reenvios do e-mail de verificação respondem.
+  answerResend(answer: FakeResendAnswer): void {
+    this.resendAnswer = answer;
   }
 
   // A sessão guardada acabou de ser lida: quem estava esperando recebe o `INITIAL_SESSION`.
