@@ -1,6 +1,7 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { AuthService } from './auth.service';
+import { SIGNED_IN_HOME } from './signed-in-home';
 
 // Os guards são conforto de navegação, não segurança: quem protege os dados é o servidor
 // (architecture.md §4). Os dois esperam a sessão guardada no navegador ser lida antes de decidir,
@@ -18,11 +19,11 @@ export const authGuard: CanActivateFn = async (_route, state) => {
   );
 };
 
-// Com sessão, `/entrar` e `/criar-conta` levam para "Minhas rotas" (US02, CA11). A agenda (US08)
-// ainda não existe (spec da US02, "Fora de escopo").
+// Com sessão, `/entrar` e `/criar-conta` levam à tela de quem entrou, hoje "Minhas rotas" (US02,
+// CA11).
 export const guestGuard: CanActivateFn = async () => {
   const auth = inject(AuthService);
   const router = inject(Router);
   await auth.whenReady();
-  return auth.signedIn() ? router.createUrlTree(['/minhas-rotas']) : true;
+  return auth.signedIn() ? router.parseUrl(SIGNED_IN_HOME) : true;
 };

@@ -4,6 +4,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { exhaustMap, filter, map, startWith } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
+import { safeReturnUrl } from '../../../core/auth/safe-return-url';
 import { FormField } from '../../../shared/ui/form-field/form-field';
 
 interface Credentials {
@@ -22,9 +23,10 @@ export class SignIn {
   private readonly router = inject(Router);
 
   // O caminho da tela que a pessoa pediu antes de entrar, que o `authGuard` põe na URL
-  // (`/entrar?voltar=...`) e chega aqui como `input()` (architecture.md §4). Sem ele, quem entra
-  // chega em "Minhas rotas" (US02, CA9).
-  readonly voltar = input<string>();
+  // (`/entrar?voltar=...`) e chega aqui como `input()` (architecture.md §4). O roteador o entrega
+  // como veio na URL, até como lista (`?voltar=a&voltar=b`), por isso o tipo desconhecido: quem o
+  // lê é o `safeReturnUrl`. Sem ele, quem entra chega na tela de quem entrou (US02, CA9).
+  readonly voltar = input<unknown>();
 
   // Com o e-mail ou a senha em branco, o botão fica desabilitado (CA4). O espaço das pontas do
   // e-mail o próprio <input type="email"> tira, e o AuthService normaliza o resto.
@@ -48,20 +50,18 @@ export class SignIn {
     ),
   );
 
-  // Do toque até "Minhas rotas" abrir, o botão mostra "Entrando…" e fica bloqueado (CA5). A entrada
-  // que deu certo continua bloqueando: a navegação ainda está em andamento.
+  // Do toque até a tela de destino abrir, o botão mostra "Entrando…" e fica bloqueado (CA5). A
+  // entrada que deu certo continua bloqueando: a navegação ainda está em andamento.
   protected readonly submitting = computed(() => {
     const result = this.result();
     return this.submission() !== undefined && (result === undefined || result === 'signed-in');
   });
 
   constructor() {
-    // Quem entra chega na tela que tinha pedido (CA9).
-    // TODO #2: o `voltar` é usado como veio; a Tarefa 6 recusa o que não é um caminho do próprio
-    // app (`safeReturnUrl`, CA10).
+    // Quem entra chega na tela que tinha pedido (CA9), se ela for do próprio app (CA10).
     effect(() => {
       if (this.result() === 'signed-in') {
-        this.router.navigateByUrl(this.voltar() ?? '/minhas-rotas');
+        this.router.navigateByUrl(safeReturnUrl(this.voltar()));
       }
     });
 

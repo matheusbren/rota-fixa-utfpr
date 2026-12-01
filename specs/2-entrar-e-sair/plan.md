@@ -158,7 +158,7 @@
     700 kB (o erro continua em 1 MB), porque o guard traz o SDK do Supabase para a abertura do
     app (606 kB); o motivo entra no `architecture.md` no fechamento.
 
-- [ ] **Tarefa 6 — Recusar a volta para fora do app**
+- [x] **Tarefa 6 — Recusar a volta para fora do app**
   - Cobre: CA10
   - Teste primeiro: `safe-return-url.spec.ts` com `/minhas-rotas/nova` (aceita),
     `https://exemplo.com`, `//exemplo.com`, `/\exemplo.com`, vazio e ausente (todos viram

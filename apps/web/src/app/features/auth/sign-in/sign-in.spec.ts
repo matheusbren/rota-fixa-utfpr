@@ -143,6 +143,26 @@ describe('SignIn', () => {
     expect(page.querySelector('h1')?.textContent?.trim()).toBe('Publicar uma rota fixa');
   });
 
+  // CA10: quem manda um link pode pôr no caminho de volta um endereço de fora do app; quem entra
+  // chega em "Minhas rotas", e não nele. O caminho de volta repetido chega como lista e também leva
+  // a "Minhas rotas", sem travar a tela em "Entrando…".
+  it.each([
+    ['um endereço de outro site', '/entrar?voltar=https://exemplo.com'],
+    ['um endereço sem o protocolo', '/entrar?voltar=//exemplo.com'],
+    [
+      'o caminho de volta repetido',
+      '/entrar?voltar=%2Fminhas-rotas%2Fnova&voltar=%2Fminhas-rotas%2Fnova',
+    ],
+  ])('com %s como caminho de volta, entra e chega em "Minhas rotas"', async (_, url) => {
+    await harness.navigateByUrl(url);
+    supabase.answerSignIn({ session: fakeSession('conta-da-ana') });
+
+    await signInAs('ana@utfpr.edu.br', 'carona2026');
+
+    expect(router.url).toBe('/minhas-rotas');
+    expect(page.querySelector('h1')?.textContent?.trim()).toBe('Minhas rotas');
+  });
+
   // CA2: a mesma frase para a senha errada e para o e-mail sem conta. O Supabase Auth devolve o
   // mesmo `invalid_credentials` nos dois casos.
   it('com e-mail ou senha errados, avisa sem dizer qual, fica em /entrar, guarda o e-mail e apaga a senha', async () => {

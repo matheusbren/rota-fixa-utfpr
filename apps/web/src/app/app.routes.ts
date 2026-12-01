@@ -1,11 +1,12 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './core/auth/auth.guards';
+import { SIGNED_IN_HOME } from './core/auth/signed-in-home';
 import { AppShell } from './core/layout/app-shell/app-shell';
 
 export const routes: Routes = [
-  // A raiz leva a "Minhas rotas" enquanto a agenda (US08) não existe (spec da US02, "Fora de
-  // escopo"). Quem não entrou passa antes pela tela de entrar (`authGuard`).
-  { path: '', pathMatch: 'full', redirectTo: 'minhas-rotas' },
+  // A raiz leva à tela de quem entrou, hoje "Minhas rotas". Quem não entrou passa antes pela tela
+  // de entrar (`authGuard`).
+  { path: '', pathMatch: 'full', redirectTo: SIGNED_IN_HOME },
   {
     path: '',
     component: AppShell,
