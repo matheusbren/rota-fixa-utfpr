@@ -89,6 +89,15 @@ export class AuthService {
     );
   }
 
+  // Sai da conta (US02, CA8). Só deste navegador (`scope: 'local'`), e não o padrão do SDK
+  // (`global`), que tiraria a pessoa de todos os aparelhos dela e, sem conexão, a deixaria dentro:
+  // no computador da faculdade, a próxima pessoa continuaria com a conta dela. Com o `local`, o SDK
+  // apaga a sessão antes de avisar o servidor e a anuncia (`SIGNED_OUT`); o erro da resposta, que só
+  // diz que o servidor não ficou sabendo, é ignorado. Quem reage à saída lê a sessão, não a Promise.
+  async signOut(): Promise<void> {
+    await this.supabase.auth.signOut({ scope: 'local' });
+  }
+
   // Cria a conta no Supabase Auth, com o e-mail normalizado como na entrada e o nome completo, que
   // vai para os dados da conta (`user_metadata.full_name`); nada vai para a coleção `users` do
   // db.json (US02, CA14). O resultado sai da resposta, nunca da `message`, que vem em inglês:

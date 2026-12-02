@@ -13,8 +13,10 @@ export const routes: Routes = [
     // `minhas-rotas` e `rotas` vêm antes do caminho vazio: para saber se uma URL cabe no caminho
     // vazio, o roteador baixa as rotas de auth, e quem abre essas telas não precisa delas.
     children: [
-      // As telas de "Minhas rotas" pedem conta: o `authGuard` vale para a lista e para as filhas
-      // (architecture.md §4).
+      // As telas de "Minhas rotas" pedem conta (architecture.md §4). O `authGuard` roda ao entrar em
+      // `/minhas-rotas` vindo de outra tela, seja na lista ou numa filha; a troca entre as filhas não
+      // o roda de novo. Quem perde a sessão com uma delas aberta é levado a `/entrar` pela casca
+      // (`AppShell`), que reconhece a tela que pede conta por este `canActivate`.
       {
         path: 'minhas-rotas',
         canActivate: [authGuard],

@@ -873,19 +873,23 @@ describe('RouteForm', () => {
   });
 
   // CA13 da US02: a rota nunca é gravada sem dono. Se a sessão acaba com a tela aberta (a pessoa
-  // saiu em outra aba), o toque em "Publicar rota" não confere as rotas de ninguém nem grava nada.
-  // O botão ligado antes de a sessão acabar prova que o formulário publicaria: no jsdom, o toque num
-  // botão desligado não chega ao envio, e o `expectNone` passaria sem conferir nada.
-  it('não confere nem grava a rota quando a sessão acaba com a tela aberta', async () => {
+  // saiu em outra aba), o app a leva para `/entrar`, com o caminho de volta (US02, CA8), e o toque
+  // em "Publicar rota" que chega no mesmo instante, antes de a tela sair, não confere as rotas de
+  // ninguém nem grava nada. O botão ligado antes de a sessão acabar prova que o formulário
+  // publicaria: no jsdom, o toque num botão desligado não chega ao envio, e o `expectNone` passaria
+  // sem conferir nada.
+  it('não confere nem grava a rota quando a sessão acaba com a tela aberta, e leva a pessoa para /entrar', async () => {
     await openFromMenu();
     await fillInValidRoute();
-    expect(submitButton()?.disabled, 'botão "Publicar rota" ligado').toBe(false);
+    const button = submitButton();
+    expect(button?.disabled, 'botão "Publicar rota" ligado').toBe(false);
 
     TestBed.inject(FakeSupabase).emit('SIGNED_OUT', null);
-    await harness.fixture.whenStable();
-    await tap(submitButton());
+    await tap(button);
 
     httpTesting.expectNone((request) => request.url.startsWith(FIXED_ROUTES_URL));
+    expect(TestBed.inject(Router).url).toBe('/entrar?voltar=%2Fminhas-rotas%2Fnova');
+    expect(page.querySelector('main h1')?.textContent?.trim()).toBe('Entrar');
   });
 
   // CA10: do toque até a tela da rota abrir, um segundo toque não grava outra rota. Primeiro o

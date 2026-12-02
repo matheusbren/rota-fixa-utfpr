@@ -141,9 +141,37 @@ describe('MyRoutes', () => {
     );
   }
 
+  function menuButton(label: string): HTMLButtonElement | undefined {
+    return Array.from(page.querySelectorAll<HTMLButtonElement>('app-side-nav button')).find(
+      (button) => button.textContent?.trim() === label,
+    );
+  }
+
   // Abre "Minhas rotas" pelo menu, como a pessoa faz (CA16).
   function openFromMenu(): Promise<void> {
     return tap(menuLink('Minhas rotas'));
+  }
+
+  // O campo do palco é achado pelo rótulo, como a pessoa o enxerga na tela.
+  async function fillIn(label: string, value: string): Promise<void> {
+    const input = Array.from(page.querySelectorAll<HTMLLabelElement>('main label')).find(
+      (element) => element.textContent?.trim() === label,
+    )?.control;
+    expect(input, `campo "${label}"`).toBeInstanceOf(HTMLInputElement);
+    (input as HTMLInputElement).value = value;
+    input?.dispatchEvent(new Event('input'));
+    await harness.fixture.whenStable();
+  }
+
+  // Entra pela tela de entrar, como a pessoa faz (US02, CA1). A resposta do Supabase (aqui, do
+  // falso) chega por uma Promise que o Angular não acompanha: o `setTimeout` deixa a resposta
+  // chegar, e o `whenStable` seguinte termina a navegação.
+  async function signIn(email: string, password: string): Promise<void> {
+    await fillIn('E-mail institucional', email);
+    await fillIn('Senha', password);
+    await tap(byText<HTMLButtonElement>('button', 'Entrar'));
+    await new Promise((resolve) => setTimeout(resolve));
+    await harness.fixture.whenStable();
   }
 
   // A busca sai com a conta que entrou: a conta A, se o teste não disser outra.
@@ -264,20 +292,23 @@ describe('MyRoutes', () => {
     expect(alertText()).toBeUndefined();
   });
 
-  // CA13 da US02: a lista é da conta que entrou. Quando ela sai e outra conta entra no mesmo
-  // navegador (o computador da faculdade), as rotas da primeira somem da tela, e a busca vai com a
-  // conta nova.
-  it('busca as rotas da conta que entrou e, quando outra conta entra no mesmo navegador, só as dela', async () => {
+  // CA13 da US02: a lista é da conta que entrou. No mesmo navegador (o computador da faculdade), a
+  // conta A sai pelo "Sair" do menu, que leva a `/entrar` (US02, CA8), e a conta B entra por lá:
+  // "Minhas rotas" abre de novo, com a busca da conta B, e as rotas da A não aparecem.
+  it('busca as rotas da conta que entrou e, quando ela sai e outra conta entra no mesmo navegador, só as da outra', async () => {
     await answerWithRoutes([TO_CAMPUS_ROUTE, FROM_CAMPUS_ROUTE]);
     expect(cardContents()).toEqual(TWO_CARDS);
-    const supabase = TestBed.inject(FakeSupabase);
 
-    supabase.emit('SIGNED_OUT', null);
-    await harness.fixture.whenStable();
+    await tap(menuButton('Sair'));
+
+    expect(TestBed.inject(Router).url).toBe('/entrar');
     expect(cards()).toHaveLength(0);
+    httpTesting.expectNone(isFixedRoutesSearch);
 
-    supabase.emit('SIGNED_IN', fakeSession(ACCOUNT_B));
-    await harness.fixture.whenStable();
+    TestBed.inject(FakeSupabase).answerSignIn({ session: fakeSession(ACCOUNT_B) });
+    await signIn('bia@utfpr.edu.br', 'carona2026');
+
+    expect(TestBed.inject(Router).url).toBe('/minhas-rotas');
     expect(byText('p', LOADING)).toBeDefined();
     await answerWithRoutes([ACCOUNT_B_ROUTE], ACCOUNT_B);
 
@@ -285,14 +316,17 @@ describe('MyRoutes', () => {
   });
 
   // CA13 da US02: a busca nunca sai sem dono. Se a sessão acaba com a tela aberta (a pessoa saiu
-  // em outra aba), as rotas somem da tela e nenhuma busca sai.
-  it('não busca rota nenhuma quando a sessão acaba com a tela aberta', async () => {
+  // em outra aba), o app a leva para `/entrar`, com o caminho de volta (US02, CA8), e nenhuma busca
+  // sai.
+  it('não busca rota nenhuma quando a sessão acaba com a tela aberta, e leva a pessoa para /entrar', async () => {
     await answerWithRoutes([TO_CAMPUS_ROUTE]);
 
     TestBed.inject(FakeSupabase).emit('SIGNED_OUT', null);
     await harness.fixture.whenStable();
 
     httpTesting.expectNone(isFixedRoutesSearch);
+    expect(TestBed.inject(Router).url).toBe('/entrar?voltar=%2Fminhas-rotas');
+    expect(heading()).toBe('Entrar');
     expect(cards()).toHaveLength(0);
   });
 

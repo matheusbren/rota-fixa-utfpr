@@ -7,6 +7,7 @@ import { AuthService, SignInResult, SignUpData, SignUpResult } from './auth.serv
 import {
   FakeResendAnswer,
   FakeSignInAnswer,
+  FakeSignOutAnswer,
   FakeSignUpAnswer,
   FakeSupabase,
   FakeSupabaseOptions,
@@ -237,6 +238,30 @@ describe('AuthService', () => {
       );
 
       expect(results).toEqual(['failed']);
+    });
+  });
+
+  // US02, CA8: o "Sair" encerra a sessão deste navegador, para a próxima pessoa no mesmo computador
+  // (o da faculdade) não continuar dentro. Só deste navegador (`scope: 'local'`), sem tirar a pessoa
+  // dos outros aparelhos dela; e o SDK apaga a sessão antes de avisar o servidor, então ela some
+  // mesmo que a conexão caia.
+  describe('a saída', () => {
+    it.each<[string, FakeSignOutAnswer]>([
+      ['o servidor confirma', { error: null }],
+      ['a conexão cai', { error: fakeNetworkError() }],
+    ])('encerra só a sessão deste navegador quando %s', async (_, answer) => {
+      const auth = setUp({ session: fakeSession('conta-da-ana', 'token-da-ana') });
+      const supabase = TestBed.inject(FakeSupabase);
+      const signOut = vi.spyOn(supabase.auth, 'signOut');
+      supabase.answerSignOut(answer);
+      await auth.whenReady();
+
+      await auth.signOut();
+
+      expect(signOut).toHaveBeenCalledExactlyOnceWith({ scope: 'local' });
+      expect(auth.signedIn()).toBe(false);
+      expect(auth.currentUserId()).toBeNull();
+      expect(auth.accessToken()).toBeNull();
     });
   });
 

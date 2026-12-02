@@ -204,7 +204,7 @@
     "Falta verificar o e-mail" (US01, CA7, que o CA15 já não lista) e o resultado `pending`. A
     caixa de reenvio vira componente próprio, como acima, mas **só a tela de entrar a usa**.
 
-- [ ] **Tarefa 8 — Sair, e o menu de quem entrou** _(Guilherme)_
+- [x] **Tarefa 8 — Sair, e o menu de quem entrou** _(Guilherme)_
   - Cobre: CA1 (o menu), CA8
   - Teste primeiro: `app-shell.spec.ts` e `side-nav.spec.ts` com o cliente falso. Sem
     sessão, o menu tem "Entrar" e "Criar conta"; com sessão, "Minhas rotas", "Publicar uma
