@@ -114,6 +114,10 @@ export class AuthService {
   //   CA9). A tela não recebe o erro técnico. O erro lançado na saída depois do cadastro (o
   //   armazenamento do navegador falhando, por exemplo) também vira `failed`, com a conta já
   //   criada: tentar de novo cai no "Este e-mail já tem conta" (CA15).
+  // TODO #20: a verificação de e-mail (Confirm email) está desligada no projeto do Supabase
+  // enquanto desenvolvemos. O cadastro devolve a conta já ativa, e a conta pendente só aparece com
+  // a verificação ligada: até lá, quem a prova são os testes, com o cliente falso. Religar pede um
+  // servidor de e-mail próprio (architecture.md §2.1).
   signUp({ fullName, email, password }: SignUpData): Observable<SignUpResult> {
     return defer(() =>
       this.supabase.auth.signUp({

@@ -17,6 +17,9 @@ function isApiRequest(url: string): boolean {
 // de dados espera a sessão guardada no navegador ser lida: logo que o app abre, ela ainda não foi, e
 // a requisição sairia sem o token de quem já tinha entrado (CA7). O token é lido na hora de cada
 // requisição, então vai o renovado (`TOKEN_REFRESHED`) e, depois de "Sair", nenhum.
+// TODO #20: o json-server ignora o `Authorization` e aceita qualquer requisição, com ou sem token.
+// O token viaja, mas só protege alguma coisa quando os dados forem para as tabelas do Supabase, com
+// RLS (architecture.md §2.1).
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
   const auth = inject(AuthService);
   if (!isApiRequest(request.url)) {

@@ -1,7 +1,7 @@
 # 🛠️ Architecture / SSD
 
 **Projeto:** Rota Fixa UTFPR
-**Versão:** 1.4.1
+**Versão:** 1.4.2
 **Última atualização:** 03/12/2026
 
 > 🤖 **O `prd.md` responde _o quê_ o produto faz. Este responde _onde as coisas
@@ -57,7 +57,7 @@
   seletor de componente com prefixo `app-`, igual às caixas do Mapa de
   Componentes no Figma.
 - **Framework CSS:** Tailwind CSS 4 + DaisyUI 5, com o tema próprio `rota-fixa` (ID5). Tokens completos em [design-tokens.md](design-tokens.md); o resumo para o Tailwind está na §2.2.
-- **Dados (em duas fases):** **json-server** no MVP (E2) → **Supabase** na E3, com autenticação (JWT) e CRUD reais (IDs 21–22). A troca atinge os Services e o `app.config.ts`, que na E3 passa a registrar o `authInterceptor`; tela nenhuma muda (§2.1). **Uma troca de cada vez:** a conta e a sessão vão para o Supabase Auth primeiro (Atividade 14), enquanto os dados continuam no json-server; as coleções vão para as tabelas do Supabase depois (Atividade 15).
+- **Dados (em duas fases):** **json-server** no MVP (E2) → **Supabase** na E3, com autenticação (JWT) e CRUD reais (IDs 21–22). A troca atinge os Services e o `app.config.ts`, que registra o `authInterceptor` desde a Atividade 14; tela nenhuma muda (§2.1). **Uma troca de cada vez:** a conta e a sessão vão para o Supabase Auth primeiro (Atividade 14), enquanto os dados continuam no json-server; as coleções vão para as tabelas do Supabase depois (Atividade 15).
   - **E2 — json-server (linha 1, ainda beta):** `db.json` na **raiz** do
     repositório, servido por `npm run api` em `http://localhost:3000`. Uma
     coleção por entidade do §5.1, com os nomes e campos de lá. Na linha 1 o
@@ -79,7 +79,7 @@
     API REST do Supabase. O SDK vai no pacote de abertura do app, porque os
     guards leem a sessão antes da primeira tela: o aviso de tamanho do pacote
     inicial no `angular.json` subiu de 500 kB para 700 kB por isso (o pacote
-    ficou com 606 kB), e o erro continua em 1 MB (US02).
+    ficou com 609 kB), e o erro continua em 1 MB (US02).
 - **PWA:** `manifest.webmanifest` — ícones, cores de tema, splash, standalone, offline (ID3). Vem do pacote oficial `@angular/pwa` (`ng add`), que também instala o `@angular/service-worker`; os valores do manifest estão no `design-tokens.md` (Identidade PWA). A agenda sem conexão (US17) é um `dataGroup` do service worker com estratégia `freshness` para as leituras da agenda — nenhuma biblioteca de cache além dessa.
 - **Formulários:** Reactive Forms (ID24). Os Signal Forms da linha 22 ainda são novos e a documentação recomenda Reactive Forms quando se quer estabilidade; a ficha cobra Reactive Forms pelo nome.
 - **Datas, horas e dinheiro:** `DatePipe`, `CurrencyPipe` e o locale `pt-BR` do próprio Angular (`registerLocaleData` + `LOCALE_ID`). Nenhuma biblioteca de datas.
@@ -122,8 +122,10 @@
     as contas, confere as senhas e emite o token (JWT) de quem entrou. O
     cadastro (US01) e a entrada e a saída (US02) passam pelo SDK; quem guarda a
     sessão no navegador e a renova antes de vencer é o próprio
-    `@supabase/supabase-js`. O `AuthService` (`core/auth/`) é a **única classe
-    do app que importa o SDK**: ele recebe o cliente por um `InjectionToken`
+    `@supabase/supabase-js`. O SDK é **importado só em `core/auth/`**: o
+    `AuthService` é a única classe que o chama, o `supabase.ts` cria o
+    cliente e o `testing/fake-supabase.ts` usa os tipos dele. O
+    `AuthService` recebe o cliente por um `InjectionToken`
     (`SUPABASE`), para os testes trocarem o cliente por um falso e **nunca
     chamarem o Supabase de verdade**. Expõe a sessão como signals somente
     leitura (a pessoa da sessão, o `accessToken` e se a sessão já foi lida do
@@ -493,6 +495,10 @@ classes (ID19), em `core/auth/` e ao lado da feature que os usa:
   O endereço mora num lugar só, o `SIGNED_IN_HOME`
   (`core/auth/signed-in-home.ts`), que a raiz, o `guestGuard` e a tela de
   entrar usam.
+- **Os dois esperam a sessão guardada no navegador ser lida** (`whenReady()`)
+  antes de decidir: logo que o app abre, ela ainda não foi lida, e o
+  `authGuard` levaria para `/entrar` quem já tinha entrado (US02, CA7). É a
+  mesma espera do `authInterceptor` (§2.1).
 - **Sessão que acaba com a tela aberta:** o guard só roda na entrada da
   tela, então quem reage é a casca (`AppShell`). Pelo "Sair", a pessoa vai
   para `/entrar`, sem caminho de volta. Por outro motivo (saiu em outra aba,
@@ -816,6 +822,7 @@ erDiagram
 | 29/11/2026 | 1.3.0 | Atividade 14 (`chore/supabase-auth`): o Supabase Auth entra antes dos dados, uma troca de cada vez (§2); `@supabase/supabase-js` na Stack, só para o Auth (§2); a sessão, o cliente por `InjectionToken`, o erro pelo `error.code`, o domínio da UTFPR no formulário e o Confirm email desligado no desenvolvimento (§2.1); o `authInterceptor` nasce com o Auth, levando o token ao `apiUrl` (§2.1); o projeto no Supabase e a fase da Atividade 14 na tabela de ambientes (§5.3); a conta pendente pelo `email_not_confirmed` do Supabase Auth, sem o `emailVerified` do `db.json` (§5.1) |
 | 01/12/2026 | 1.4.0 | US02 (#2): o SDK do Supabase na abertura e o aviso do pacote inicial em 700 kB; o cliente falso do Supabase como padrão de todos os testes (§2); a caixa `resend-verification` em `features/auth/` (§3); a raiz e o `guestGuard` levam a `/minhas-rotas` até a agenda existir, pelo `SIGNED_IN_HOME` (§4); os guards chegaram, e a conta vai para o Supabase Auth, não mais para `/users` (§6) |
 | 03/12/2026 | 1.4.1 | US02 (#2), Tarefas 8 e 9: as duas regras do `authInterceptor`, a barra depois do `apiUrl` e a espera pela sessão guardada; o `errorInterceptor` só encerra a sessão no 401, sem navegar (§2.1); a casca escolhe o menu pela sessão e leva a `/entrar` quem perde a sessão numa tela que pede conta, reconhecida pelo `authGuard` no `canActivate` (§4) |
+| 03/12/2026 | 1.4.2 | US02 (#2), Tarefa 10, pendências da auditoria final: o `app.config.ts` registra o `authInterceptor` desde a Atividade 14, e o pacote inicial tem 609 kB (§2); o SDK do Supabase é importado só em `core/auth/`, e o `AuthService` é a única classe que o chama (§2.1); os dois guards esperam a sessão guardada ser lida (`whenReady()`) antes de decidir (§4) |
 
 ---
 

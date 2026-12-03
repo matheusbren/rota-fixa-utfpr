@@ -247,7 +247,7 @@
   - Arquivos previstos: `core/http/auth.interceptor.ts` e `.spec.ts` (a pasta dos
     interceptors na §3 do `architecture.md`), `app.config.ts`.
 
-- [ ] **Tarefa 10 — Declarar a dívida no código e alinhar o README e o architecture.md**
+- [x] **Tarefa 10 — Declarar a dívida no código e alinhar o README e o architecture.md**
   - Cobre: as pendências da primeira auditoria final (03/12/2026), sem mudar comportamento, e
     três ajustes de precisão que ela apontou no `architecture.md`.
     (a) Cada premissa do "Assume que" da spec ganha um `// TODO #20:` no ponto do código que
