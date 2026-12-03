@@ -247,6 +247,41 @@
   - Arquivos previstos: `core/http/auth.interceptor.ts` e `.spec.ts` (a pasta dos
     interceptors na §3 do `architecture.md`), `app.config.ts`.
 
+- [ ] **Tarefa 10 — Declarar a dívida no código e alinhar o README e o architecture.md**
+  - Cobre: as pendências da primeira auditoria final (03/12/2026), sem mudar comportamento, e
+    três ajustes de precisão que ela apontou no `architecture.md`.
+    (a) Cada premissa do "Assume que" da spec ganha um `// TODO #20:` no ponto do código que
+    ela afeta: no comentário do `signUp` do `auth.service.ts` (a verificação de e-mail, o
+    Confirm email, está desligada enquanto desenvolvemos, e religar pede um servidor de
+    e-mail próprio); no comentário do `authInterceptor` (o json-server ignora o
+    `Authorization`: o token viaja, mas só protege alguma coisa quando os dados forem para
+    as tabelas do Supabase, com RLS); e no `institutional-email.ts` (o domínio da UTFPR só
+    é conferido no formulário, e falta a mesma trava no servidor para quem chamar a API do
+    Supabase Auth sem o app).
+    (b) `README.md` da raiz, que ainda descreve o app de antes do login. Na Stack, o Supabase
+    Auth já guarda as contas e a sessão, e os dados continuam no json-server até a troca da
+    Atividade 15. Em "Como rodar": quem abre o app sem ter entrado chega na tela de entrar,
+    e o menu dele tem "Entrar" e "Criar conta"; depois de entrar, o menu leva a "Minhas
+    rotas", a "Publicar uma rota fixa" e ao "Sair", e quem publica é a conta que entrou (a
+    pessoa de exemplo saiu). O json-server grava no `db.json` só as rotas; as contas ficam
+    no Supabase Auth.
+    (c) `architecture.md` §2: o tamanho do pacote inicial é o do build de hoje (609 kB, e
+    não 606 kB).
+    (d) `architecture.md`, três ajustes de precisão: na linha dos dados da §2, o
+    `app.config.ts` registra o `authInterceptor` desde a Atividade 14 (o texto ainda fala no
+    futuro); na §2.1, o SDK é importado só em `core/auth/` (o `AuthService` é a única classe
+    que o chama, o `supabase.ts` cria o cliente e o `testing/fake-supabase.ts` usa os tipos
+    dele), e não por uma classe só; na §4, os dois guards esperam a sessão guardada ser lida
+    (`whenReady()`) antes de decidir, que é a espera que a §2.1 cita ao falar do interceptor.
+    A versão do `architecture.md` sobe para 1.4.2, com linha no histórico.
+    (e) `specs/README.md`: a linha da spec #2 passa a contar 10 tarefas.
+  - Teste primeiro: não há. A tarefa só acrescenta comentários e muda documentação; a prova
+    é a suíte, o lint e o build continuarem verdes e o `grep -rn "TODO #20" apps/web/src`
+    achar os três pontos novos, além do que já existe no `fixed-routes.service.ts`.
+  - Arquivos previstos: `core/auth/auth.service.ts`, `core/http/auth.interceptor.ts`,
+    `shared/validators/institutional-email.ts`, `README.md`, `docs/architecture.md`,
+    `specs/README.md`
+
 ## Critérios sem tarefa
 
 -
