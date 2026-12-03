@@ -237,7 +237,7 @@
     `.spec.ts` (o `signOut`), e os testes citados acima em
     `features/driver/route-form/route-form.spec.ts` e `features/driver/my-routes/my-routes.spec.ts`.
 
-- [ ] **Tarefa 9 — Pôr o token em cada requisição** _(Guilherme)_
+- [x] **Tarefa 9 — Pôr o token em cada requisição** _(Guilherme)_
   - Cobre: CA12
   - Teste primeiro: `auth.interceptor.spec.ts` com `HttpTestingController` e o cliente
     falso. Com sessão, a requisição a `${environment.apiUrl}/fixed_routes` sai com
