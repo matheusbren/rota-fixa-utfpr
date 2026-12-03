@@ -2,7 +2,7 @@
 
 **Projeto:** Rota Fixa UTFPR
 **Versão:** 1.5.0
-**Última atualização:** 01/12/2026
+**Última atualização:** 03/12/2026
 
 > 🤖 **Este documento é a fonte da verdade sobre o QUE o produto faz.** Regra de
 > negócio que não estiver aqui não existe — nem para a equipe, nem para a IA.
@@ -109,7 +109,7 @@ universidade.
 
 ---
 
-### US02 — Entrar e sair da plataforma · `Must Have` · `S` · Status: `Ready`
+### US02 — Entrar e sair da plataforma · `Must Have` · `S` · Status: `Live`
 
 **Como** usuário cadastrado, **eu quero** entrar e sair da plataforma **para
 que** as minhas caronas e os meus dados fiquem acessíveis só para mim.
@@ -617,7 +617,7 @@ basta.
 | 07/10/2026 | 1.2.0  | Revisão cruzada da Entrega 1: visitante não vê "foto" (o produto não guarda foto) e frase do administrador corrigida. |
 | 18/11/2026 | 1.3.0  | US01 entregue (`Live`, spec #1): o aviso de conta pendente ao entrar passa para a US02, e a US01 trata a conta pendente no novo cadastro, separada da conta ativa. |
 | 26/11/2026 | 1.4.0  | US04 entregue (`Live`, spec #4): as viagens das quatro semanas aparecem na tela da rota; na busca, a rota entra com a US05. |
-| 01/12/2026 | 1.5.0  | US02 (spec #2): quem entra chega em "Minhas rotas" até a agenda existir (US08); com o Supabase Auth, o cadastro repetido de conta pendente recebe a mensagem de verificação, e o reenvio fica na tela de entrada. |
+| 03/12/2026 | 1.5.0  | US02 entregue (`Live`, spec #2): quem entra chega em "Minhas rotas" até a agenda existir (US08); com o Supabase Auth, o cadastro repetido de conta pendente recebe a mensagem de verificação, e o reenvio fica na tela de entrada. |
 
 ---
 

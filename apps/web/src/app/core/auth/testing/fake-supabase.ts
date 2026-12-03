@@ -134,9 +134,11 @@ export class FakeSupabase implements SupabaseAuth {
       return { data: { user: answer.session.user, session: answer.session }, error: null };
     },
 
-    // Como o SDK, pelo `scope` (o padrão é `global`): com `local`, a sessão deste navegador é apagada
-    // (`SIGNED_OUT`) antes do pedido ao servidor e continua apagada mesmo que ele falhe; com
-    // `global`, ela só é apagada quando o servidor confirma; com `others`, nunca.
+    // Pelo `scope` (o padrão é `global`). Com `local`, o único que o app usa, é como o SDK: a sessão
+    // deste navegador é apagada (`SIGNED_OUT`) antes do pedido ao servidor e continua apagada mesmo
+    // que ele falhe. Com `global`, o falso só a apaga quando o servidor confirma; o SDK também a
+    // apaga quando o servidor responde 401, 403 ou 404 ("já tinha saído"), e isso o falso não imita.
+    // Com `others`, nunca.
     signOut: async ({ scope = 'global' } = {}) => {
       await Promise.resolve();
       const { error } = this.signOutAnswer;

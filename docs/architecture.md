@@ -1,8 +1,8 @@
 # 🛠️ Architecture / SSD
 
 **Projeto:** Rota Fixa UTFPR
-**Versão:** 1.4.0
-**Última atualização:** 01/12/2026
+**Versão:** 1.4.1
+**Última atualização:** 03/12/2026
 
 > 🤖 **O `prd.md` responde _o quê_ o produto faz. Este responde _onde as coisas
 > moram e como se chamam_.** Detalhe de tela — rota, componente, contrato —
@@ -151,20 +151,32 @@
     json-server, que ignora o cabeçalho, o token já viaja: a troca da
     Atividade 15 só acrescenta o `apikey` (a chave publicável) e muda o
     `apiUrl`. Na E2 não existia: não teria nada a acrescentar, e criá-lo vazio
-    seria uma indireção sem ganho.
+    seria uma indireção sem ganho. Duas regras dele:
+    - **O endereço é o `apiUrl` seguido de `/`**, como os Services o montam
+      (`${environment.apiUrl}/fixed_routes`). Sem a barra, um endereço de
+      outro servidor que só começa com as mesmas letras
+      (`http://localhost:30001`) receberia o token da pessoa.
+    - **A requisição ao `apiUrl` espera a sessão guardada no navegador ser
+      lida** (`whenReady()`, a mesma espera dos guards, §4): logo que o app
+      abre, ela sairia sem o token de quem já tinha entrado. O token é lido na
+      hora de cada requisição, então vai o renovado e, depois de "Sair",
+      nenhum.
   - `errorInterceptor`: nasce com a primeira história que precise traduzir
     401 ou falta de rede no app inteiro. A partir daí é o único lugar que
     traduz erro HTTP em mensagem de gente (sem código técnico na tela — PRD
-    §7). 401 encerra a sessão e leva para `/entrar`; falta de rede vira "Sem
-    conexão"; o resto vira uma mensagem genérica em português. A tela recebe
-    a mensagem pronta. Até ele nascer, o Service converte a falha no
-    resultado que a tela espera, como o `AuthService` faz no cadastro (US01).
+    §7). 401 encerra a sessão, e só isso: quem leva a pessoa para `/entrar` é
+    a casca, que reage ao fim da sessão (§4), e uma segunda navegação daqui
+    disputaria com a dela. Falta de rede vira "Sem conexão"; o resto vira uma
+    mensagem genérica em português. A tela recebe a mensagem pronta. Ele
+    confere o endereço pela mesma regra da barra do `authInterceptor`. Até
+    ele nascer, o Service converte a falha no resultado que a tela espera,
+    como o `AuthService` faz no cadastro (US01).
   - **API pública de terceiros** (o ViaCEP da US04): a falha dela não é erro
     da tela inteira, é de um campo só. Por isso o Service devolve o erro, e
     quem chama o traduz em aviso no próprio campo, sem travar o resto do
-    formulário. Os dois interceptors, quando nascerem, conferem o endereço e
-    só agem nas requisições que começam por `environment.apiUrl`: a chamada ao
-    ViaCEP passa por eles sem cabeçalho e sem tradução.
+    formulário. Os dois interceptors conferem o endereço e só agem nas
+    requisições ao servidor de dados (o `environment.apiUrl` seguido de `/`):
+    a chamada ao ViaCEP passa por eles sem cabeçalho e sem tradução.
 - **Assíncrono ↔ reativo:** Service devolve `Observable` (é o que o
   `HttpClient` entrega); a página converte para signal com `toSignal()` na
   leitura e usa `toObservable()` quando um signal precisa disparar uma busca
@@ -444,7 +456,11 @@ na US04).
   `<router-outlet />` das rotas filhas) e o `footer` embaixo.
 - **Navegação** (opção B: links na lateral, barra superior só com contexto) —
   abaixo de `lg`, o ☰ do `top-bar` abre a gaveta com o `side-nav`; a partir de
-  `lg`, o mesmo `side-nav` fica fixo na lateral esquerda e o ☰ some.
+  `lg`, o mesmo `side-nav` fica fixo na lateral esquerda e o ☰ some. Quem
+  escolhe os links é a casca, pela sessão: "Entrar" e "Criar conta" para quem
+  não entrou; as telas de quem entrou e o "Sair" para quem entrou (US02). O
+  `side-nav` continua sem Service: recebe os links e o `showSignOut` por
+  `input()` e avisa o toque no "Sair" por `output()`.
 
 **Mapa inicial** — as telas do protótipo viram rotas. Toda rota de feature é
 carregada só quando a pessoa entra nela (`loadChildren` / `loadComponent`).
@@ -477,6 +493,15 @@ classes (ID19), em `core/auth/` e ao lado da feature que os usa:
   O endereço mora num lugar só, o `SIGNED_IN_HOME`
   (`core/auth/signed-in-home.ts`), que a raiz, o `guestGuard` e a tela de
   entrar usam.
+- **Sessão que acaba com a tela aberta:** o guard só roda na entrada da
+  tela, então quem reage é a casca (`AppShell`). Pelo "Sair", a pessoa vai
+  para `/entrar`, sem caminho de volta. Por outro motivo (saiu em outra aba,
+  ou o Supabase recusou a renovação), quem está numa tela que pede conta vai
+  para `/entrar?voltar=<url>`, e quem está numa tela pública fica nela. A
+  casca reconhece a tela que pede conta pelo `authGuard` no **`canActivate`**
+  dela ou de uma rota mãe (em "Minhas rotas", na rota mãe): a tela nova que
+  pedir conta (`/agenda`, `/perfil`) põe o `authGuard` ali, e não em
+  `canMatch` nem em `canActivateChild`, que a casca não enxerga.
 - `adminGuard`: só o papel administrador passa (US19).
 - "Dono da rota" e "motorista da viagem" são guards da feature `driver`.
   **Guard é conforto de navegação, não segurança:** a regra de verdade é a
@@ -790,6 +815,7 @@ erDiagram
 | 26/11/2026 | 1.2.1 | US04 (#4), pendências da auditoria final: a caixa que não conhece domínio nenhum também sobe para `shared/ui/`, como o `weekday-picker` e o `segmented-control`, desde o primeiro uso, e o `trip-list` ainda não nasceu (§3); a tela da rota não tem resolver, que fica para as telas que precisam do dado para abrir (§4); na E2 as viagens são calculadas na tela da rota, e a gravação em `trips` nasce com a assinatura, com o nome `FixedRoutesService` corrigido (§5.1); o `AuthService` na linha `driver` do mapa (§6) |
 | 29/11/2026 | 1.3.0 | Atividade 14 (`chore/supabase-auth`): o Supabase Auth entra antes dos dados, uma troca de cada vez (§2); `@supabase/supabase-js` na Stack, só para o Auth (§2); a sessão, o cliente por `InjectionToken`, o erro pelo `error.code`, o domínio da UTFPR no formulário e o Confirm email desligado no desenvolvimento (§2.1); o `authInterceptor` nasce com o Auth, levando o token ao `apiUrl` (§2.1); o projeto no Supabase e a fase da Atividade 14 na tabela de ambientes (§5.3); a conta pendente pelo `email_not_confirmed` do Supabase Auth, sem o `emailVerified` do `db.json` (§5.1) |
 | 01/12/2026 | 1.4.0 | US02 (#2): o SDK do Supabase na abertura e o aviso do pacote inicial em 700 kB; o cliente falso do Supabase como padrão de todos os testes (§2); a caixa `resend-verification` em `features/auth/` (§3); a raiz e o `guestGuard` levam a `/minhas-rotas` até a agenda existir, pelo `SIGNED_IN_HOME` (§4); os guards chegaram, e a conta vai para o Supabase Auth, não mais para `/users` (§6) |
+| 03/12/2026 | 1.4.1 | US02 (#2), Tarefas 8 e 9: as duas regras do `authInterceptor`, a barra depois do `apiUrl` e a espera pela sessão guardada; o `errorInterceptor` só encerra a sessão no 401, sem navegar (§2.1); a casca escolhe o menu pela sessão e leva a `/entrar` quem perde a sessão numa tela que pede conta, reconhecida pelo `authGuard` no `canActivate` (§4) |
 
 ---
 
