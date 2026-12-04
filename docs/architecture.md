@@ -1,8 +1,8 @@
 # 🛠️ Architecture / SSD
 
 **Projeto:** Rota Fixa UTFPR
-**Versão:** 1.4.2
-**Última atualização:** 03/12/2026
+**Versão:** 1.5.0
+**Última atualização:** 04/12/2026
 
 > 🤖 **O `prd.md` responde _o quê_ o produto faz. Este responde _onde as coisas
 > moram e como se chamam_.** Detalhe de tela — rota, componente, contrato —
@@ -149,30 +149,35 @@
   desde o início: cada um nasce quando passa a ter o que fazer.
   - `authInterceptor`: nasce com o Supabase Auth, na Atividade 14, e coloca
     `Authorization: Bearer <accessToken>` em toda requisição a
-    `environment.apiUrl` quando há sessão. Enquanto os dados estão no
-    json-server, que ignora o cabeçalho, o token já viaja: a troca da
-    Atividade 15 só acrescenta o `apikey` (a chave publicável) e muda o
-    `apiUrl`. Na E2 não existia: não teria nada a acrescentar, e criá-lo vazio
-    seria uma indireção sem ganho. Duas regras dele:
+    `environment.apiUrl` quando há sessão. Desde a Atividade 15, com os dados
+    nas tabelas do Supabase, coloca também o `apikey` (a chave publicável),
+    **sempre**, com ou sem sessão: quem entrou vai com os dois cabeçalhos e é
+    o papel `authenticated` no banco; o visitante vai só com o `apikey`, sem
+    `Authorization`, e é o papel `anon`. Só ele conhece a chave: nenhum
+    Service a escreve. Na E2 não existia: não teria nada a acrescentar, e
+    criá-lo vazio seria uma indireção sem ganho. Duas regras dele:
     - **O endereço é o `apiUrl` seguido de `/`**, como os Services o montam
-      (`${environment.apiUrl}/fixed_routes`). Sem a barra, um endereço de
-      outro servidor que só começa com as mesmas letras
-      (`http://localhost:30001`) receberia o token da pessoa.
+      (`${environment.apiUrl}/fixed_routes`). Sem a barra, um endereço que só
+      começa com as mesmas letras (`…/rest/v11/fixed_routes`), e que não é o
+      servidor de dados, receberia a chave e o token da pessoa.
     - **A requisição ao `apiUrl` espera a sessão guardada no navegador ser
       lida** (`whenReady()`, a mesma espera dos guards, §4): logo que o app
       abre, ela sairia sem o token de quem já tinha entrado. O token é lido na
       hora de cada requisição, então vai o renovado e, depois de "Sair",
       nenhum.
-  - `errorInterceptor`: nasce com a primeira história que precise traduzir
-    401 ou falta de rede no app inteiro. A partir daí é o único lugar que
-    traduz erro HTTP em mensagem de gente (sem código técnico na tela — PRD
-    §7). 401 encerra a sessão, e só isso: quem leva a pessoa para `/entrar` é
-    a casca, que reage ao fim da sessão (§4), e uma segunda navegação daqui
-    disputaria com a dela. Falta de rede vira "Sem conexão"; o resto vira uma
-    mensagem genérica em português. A tela recebe a mensagem pronta. Ele
-    confere o endereço pela mesma regra da barra do `authInterceptor`. Até
-    ele nascer, o Service converte a falha no resultado que a tela espera,
-    como o `AuthService` faz no cadastro (US01).
+  - `errorInterceptor`: nasce na Atividade 15, com a história de gerenciar a
+    rota (US11). É o lugar único por onde passa todo erro do servidor de
+    dados: ele avisa a **causa** numa faixa da casca, para o app inteiro (sem
+    código técnico na tela — PRD §7), e **devolve o mesmo erro**. Falta de
+    rede vira "Sem conexão"; erro do servidor (500 ou mais), 403 e 401 têm
+    cada um a sua frase em português; os outros 4xx são assunto da tela e
+    não acendem a faixa. 401 também encerra a sessão, e só isso: quem leva a
+    pessoa para `/entrar` é a casca, que reage ao fim da sessão (§4), e uma
+    segunda navegação daqui disputaria com a dela. Ele **não substitui o
+    Service**: o Service continua convertendo a falha no resultado que a tela
+    espera (`failed`, `not-found`), como o `AuthService` faz no cadastro
+    (US01), e a tela continua dizendo o que não deu certo e o que fazer. Ele
+    confere o endereço pela mesma regra da barra do `authInterceptor`.
   - **API pública de terceiros** (o ViaCEP da US04): a falha dela não é erro
     da tela inteira, é de um campo só. Por isso o Service devolve o erro, e
     quem chama o traduz em aviso no próprio campo, sem travar o resto do
@@ -483,7 +488,8 @@ carregada só quando a pessoa entra nela (`loadChildren` / `loadComponent`).
 | `/perfil/:userId` | `profile` | `profile` | `authGuard` | — |
 | `/moderacao` | — (US19) | `moderation` | `authGuard` + `adminGuard` | — |
 | `/sem-conexao` | `offline-page` | `core/layout` | público | — |
-| `**` | — | — | redireciona para `/rotas` | — |
+| `/nao-encontrada` | `not-found` | `core/layout` | público (é para onde o `fixedRouteResolver` manda a rota que não existe ou não é de quem entrou) | — |
+| `**` | `not-found` | `core/layout` | público: o endereço que nenhuma rota reconheceu abre a página não encontrada, dentro da casca, e continua na barra | — |
 
 **Guards e resolvers** — funções (`CanActivateFn`, `ResolveFn`), nunca
 classes (ID19), em `core/auth/` e ao lado da feature que os usa:
@@ -514,8 +520,10 @@ classes (ID19), em `core/auth/` e ao lado da feature que os usa:
   RLS do Supabase na E3 (PRD §3, coluna "Não pode").
 - Resolver só nas telas que precisam do dado para abrir (a edição da rota e
   o embarque): ele busca o dado pelo Service antes da tela abrir; se o
-  registro não existe (ou a rota foi encerrada), volta para a lista com aviso
-  em vez de abrir tela vazia. A tela da rota (`/rotas/:routeId`) não tem
+  registro não existe, não é de quem entrou (a RLS o esconde) ou a rota foi
+  encerrada, abre a página não encontrada (`/nao-encontrada`), com o endereço
+  pedido mantido na barra, em vez de abrir tela vazia; se a busca falha,
+  volta para a lista. A tela da rota (`/rotas/:routeId`) não tem
   resolver: a própria tela trata a rota que não existe e a falha da busca
   (CA14 da US04).
 
@@ -571,7 +579,9 @@ classes (ID19), em `core/auth/` e ao lado da feature que os usa:
   (`/fixed_routes`).
 - **Identificadores:** `id` é string nas duas fases — o json-server da linha 1
   gera string, e o Supabase usa `uuid`. O `id` de `users` na E3 é o mesmo do
-  usuário do Supabase Auth.
+  usuário do Supabase Auth. A exceção é `campuses`: o `id` é texto, o mesmo
+  do `db.json` (`guarapuava`), para a carga inicial e a chave estrangeira
+  (`campus_id`) não precisarem de tradução.
 - **Conta pendente (US01, RN01):** desde a Atividade 14 a verificação do
   e-mail mora no Supabase Auth (`email_confirmed_at` do usuário de
   autenticação), fora das tabelas do app. Quem tenta entrar com a conta
@@ -636,14 +646,14 @@ erDiagram
         string plate
     }
     CAMPUSES {
-        uuid id PK
+        text id PK
         string name
         string city
     }
     FIXED_ROUTES {
         uuid id PK
         uuid driver_id FK
-        uuid campus_id FK
+        text campus_id FK
         string direction
         string neighborhood
         string meeting_point
@@ -823,6 +833,7 @@ erDiagram
 | 01/12/2026 | 1.4.0 | US02 (#2): o SDK do Supabase na abertura e o aviso do pacote inicial em 700 kB; o cliente falso do Supabase como padrão de todos os testes (§2); a caixa `resend-verification` em `features/auth/` (§3); a raiz e o `guestGuard` levam a `/minhas-rotas` até a agenda existir, pelo `SIGNED_IN_HOME` (§4); os guards chegaram, e a conta vai para o Supabase Auth, não mais para `/users` (§6) |
 | 03/12/2026 | 1.4.1 | US02 (#2), Tarefas 8 e 9: as duas regras do `authInterceptor`, a barra depois do `apiUrl` e a espera pela sessão guardada; o `errorInterceptor` só encerra a sessão no 401, sem navegar (§2.1); a casca escolhe o menu pela sessão e leva a `/entrar` quem perde a sessão numa tela que pede conta, reconhecida pelo `authGuard` no `canActivate` (§4) |
 | 03/12/2026 | 1.4.2 | US02 (#2), Tarefa 10, pendências da auditoria final: o `app.config.ts` registra o `authInterceptor` desde a Atividade 14, e o pacote inicial tem 609 kB (§2); o SDK do Supabase é importado só em `core/auth/`, e o `AuthService` é a única classe que o chama (§2.1); os dois guards esperam a sessão guardada ser lida (`whenReady()`) antes de decidir (§4) |
+| 04/12/2026 | 1.5.0 | Atividade 15, US11 (#8), Tarefa 1, antes do código: o `authInterceptor` põe o `apikey` em toda requisição ao `apiUrl`, com ou sem sessão, e o `errorInterceptor` avisa a causa numa faixa da casca e encerra a sessão no 401, sem substituir o `failed` dos Services (§2.1); o resolver e o `**` abrem a página não encontrada, e não mais a lista nem `/rotas` (§4); o `id` de `campuses` é texto, o mesmo do `db.json` (§5.1 e §5.2) |
 
 ---
 

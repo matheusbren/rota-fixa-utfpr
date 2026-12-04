@@ -12,8 +12,12 @@ import {
 } from '../auth/testing/fake-supabase';
 import { authInterceptor } from './auth.interceptor';
 
-// A coleção das rotas no servidor de dados (o json-server, até a Atividade 15).
+// A tabela das rotas no servidor de dados: a API do Supabase, desde a Atividade 15.
 const FIXED_ROUTES_URL = `${environment.apiUrl}/fixed_routes`;
+
+// A chave publicável do projeto no Supabase, que diz à API de qual projeto é a requisição. É
+// pública por natureza (architecture.md §5.3).
+const API_KEY = environment.supabasePublishableKey;
 
 // A consulta de um CEP no ViaCEP, a API pública de terceiros da US04.
 const VIA_CEP_URL = 'https://viacep.com.br/ws/85010000/json/';
@@ -49,48 +53,63 @@ describe('authInterceptor', () => {
     return new Promise((resolve) => setTimeout(resolve));
   }
 
-  // Pede o endereço e devolve o `Authorization` com que a requisição saiu do app (`null` se saiu
-  // sem ele).
-  async function authorizationSentTo(url: string): Promise<string | null> {
+  // Pede o endereço e devolve os dois cabeçalhos com que a requisição saiu do app: o `apikey` e o
+  // `Authorization` (`null` no que saiu sem ele).
+  async function headersSentTo(
+    url: string,
+  ): Promise<{ apikey: string | null; authorization: string | null }> {
     http.get(url).subscribe();
     await settle();
     const request = httpTesting.expectOne(url);
     request.flush([]);
-    return request.request.headers.get('Authorization');
+    return {
+      apikey: request.request.headers.get('apikey'),
+      authorization: request.request.headers.get('Authorization'),
+    };
   }
 
-  // US02, CA12
-  it('com sessão, a requisição ao servidor de dados sai com o token da sessão', async () => {
+  // Só o `Authorization`, para os testes que conferem o token.
+  async function authorizationSentTo(url: string): Promise<string | null> {
+    return (await headersSentTo(url)).authorization;
+  }
+
+  // US02, CA12. Com os dois cabeçalhos, quem pede é a conta que entrou (o papel `authenticated`
+  // no banco), e as regras por linha (RLS) valem para ela.
+  it('com sessão, a requisição ao servidor de dados sai com a chave do projeto e o token da sessão', async () => {
     setUp({ session: fakeSession('conta-da-ana', 'token-da-ana') });
 
-    expect(await authorizationSentTo(FIXED_ROUTES_URL)).toBe('Bearer token-da-ana');
+    expect(await headersSentTo(FIXED_ROUTES_URL)).toEqual({
+      apikey: API_KEY,
+      authorization: 'Bearer token-da-ana',
+    });
   });
 
-  // US02, CA12
-  it('sem sessão, a requisição ao servidor de dados sai sem o cabeçalho', async () => {
+  // US02, CA12. Sem a chave do projeto a API recusa a requisição, então o visitante também a leva.
+  // Ele não leva `Authorization`: só com a chave, quem pede é o papel `anon` do banco.
+  it('sem sessão, a requisição ao servidor de dados sai só com a chave do projeto, sem o token', async () => {
     setUp();
 
-    expect(await authorizationSentTo(FIXED_ROUTES_URL)).toBeNull();
+    expect(await headersSentTo(FIXED_ROUTES_URL)).toEqual({ apikey: API_KEY, authorization: null });
   });
 
-  // US02, CA12: o token é da conta no app, e o ViaCEP é de terceiros.
-  it('com sessão, a consulta do CEP ao ViaCEP sai sem o cabeçalho', async () => {
+  // US02, CA12: a chave e o token são da conta no app, e o ViaCEP é de terceiros.
+  it('com sessão, a consulta do CEP ao ViaCEP sai sem a chave do projeto e sem o token', async () => {
     setUp({ session: fakeSession('conta-da-ana', 'token-da-ana') });
 
-    expect(await authorizationSentTo(VIA_CEP_URL)).toBeNull();
+    expect(await headersSentTo(VIA_CEP_URL)).toEqual({ apikey: null, authorization: null });
   });
 
-  // US02, CA12: só o servidor de dados recebe o token. Um endereço que começa com as mesmas letras
-  // do `apiUrl` é de outro servidor: outra porta, ou outro domínio.
+  // US02, CA12: só o servidor de dados recebe a chave e o token. Um endereço que só começa com as
+  // mesmas letras do `apiUrl` não é o servidor de dados.
   it.each([
     `${environment.apiUrl}1/fixed_routes`,
     `${environment.apiUrl}.exemplo.com/fixed_routes`,
   ])(
-    'com sessão, a requisição a %s, parecido com o servidor de dados, sai sem o cabeçalho',
+    'com sessão, a requisição a %s, parecido com o servidor de dados, sai sem a chave do projeto e sem o token',
     async (url) => {
       setUp({ session: fakeSession('conta-da-ana', 'token-da-ana') });
 
-      expect(await authorizationSentTo(url)).toBeNull();
+      expect(await headersSentTo(url)).toEqual({ apikey: null, authorization: null });
     },
   );
 
@@ -108,6 +127,7 @@ describe('authInterceptor', () => {
 
     const request = httpTesting.expectOne(FIXED_ROUTES_URL);
     request.flush([]);
+    expect(request.request.headers.get('apikey')).toBe(API_KEY);
     expect(request.request.headers.get('Authorization')).toBe('Bearer token-da-ana');
   });
 
@@ -123,26 +143,29 @@ describe('authInterceptor', () => {
   });
 
   // US02, CA8 e CA12: no computador da faculdade, quem usa o navegador depois de "Sair" não leva o
-  // token da pessoa que saiu.
-  it('depois da saída, a requisição seguinte sai sem o cabeçalho', async () => {
+  // token da pessoa que saiu. A chave do projeto continua indo: quem pede passa a ser o visitante.
+  it('depois da saída, a requisição seguinte sai só com a chave do projeto, sem o token', async () => {
     setUp({ session: fakeSession('conta-da-ana', 'token-da-ana') });
     expect(await authorizationSentTo(FIXED_ROUTES_URL)).toBe('Bearer token-da-ana');
 
     supabase.emit('SIGNED_OUT', null);
 
-    expect(await authorizationSentTo(FIXED_ROUTES_URL)).toBeNull();
+    expect(await headersSentTo(FIXED_ROUTES_URL)).toEqual({ apikey: API_KEY, authorization: null });
   });
 
   // US02, CA12: o interceptor só vale se o app o registra. Aqui o `HttpClient` é o do app inteiro,
   // com a configuração dele (app.config.ts), e não o montado pelo teste: sem o registro, os testes
-  // acima continuariam verdes e nenhuma requisição do app levaria o token.
-  it('no app, a requisição ao servidor de dados sai com o token da sessão', async () => {
+  // acima continuariam verdes e nenhuma requisição do app levaria a chave nem o token.
+  it('no app, a requisição ao servidor de dados sai com a chave do projeto e o token da sessão', async () => {
     configure([
       ...appConfig.providers,
       provideHttpClientTesting(),
       provideFakeSupabase({ session: fakeSession('conta-da-ana', 'token-da-ana') }),
     ]);
 
-    expect(await authorizationSentTo(FIXED_ROUTES_URL)).toBe('Bearer token-da-ana');
+    expect(await headersSentTo(FIXED_ROUTES_URL)).toEqual({
+      apikey: API_KEY,
+      authorization: 'Bearer token-da-ana',
+    });
   });
 });

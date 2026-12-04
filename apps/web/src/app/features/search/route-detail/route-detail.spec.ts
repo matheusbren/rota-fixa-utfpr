@@ -5,8 +5,12 @@ import {
 } from '@angular/common/http/testing';
 import { DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { environment } from '../../../../environments/environment';
 import { appConfig } from '../../../app.config';
+import {
+  fixedRouteRow,
+  isCampusesList,
+  isRouteById,
+} from '../../../core/data/testing/fixed-routes-requests';
 
 // O id da conta de quem dirige, como o Supabase Auth o cria: um UUID (architecture.md §5.1).
 const DRIVER_ID = '3f6c1a52-8e4b-4d27-9c1e-5a7b2d9e0f13';
@@ -17,23 +21,11 @@ const CAMPUSES = [
   { id: 'guarapuava', name: 'Guarapuava', city: 'Guarapuava' },
 ];
 
-// Uma rota de ida como o servidor a devolve: o db.json usa os nomes do modelo (architecture.md §5.1).
+// Uma rota de ida como o servidor a devolve: a linha da tabela, com as colunas em snake_case
+// (architecture.md §5.1) e a hora com os segundos ("07:30:00"). Do Centro para Guarapuava,
+// segunda, quarta e sexta às 07:30, com 3 vagas.
 const ROUTE_ID = 'rota-centro';
-const ROUTE = {
-  id: ROUTE_ID,
-  driverId: DRIVER_ID,
-  campusId: 'guarapuava',
-  direction: 'to_campus',
-  neighborhood: 'Centro',
-  meetingPoint: 'Frente da Padaria Central',
-  weekdays: [1, 3, 5],
-  departureTime: '07:30',
-  seats: 3,
-  suggestedFareCents: null,
-  status: 'active',
-  closedAt: null,
-  createdAt: '2026-11-25T10:00:00.000Z',
-};
+const ROUTE = fixedRouteRow({ id: ROUTE_ID, driver_id: DRIVER_ID });
 
 // O que a tela mostra da rota de ida, pelo rótulo de cada dado (CA13).
 const ROUTE_DETAILS = {
@@ -93,9 +85,7 @@ describe('RouteDetail', () => {
   }
 
   async function answerRoute(id: string, respond: (request: TestRequest) => void): Promise<void> {
-    respond(
-      httpTesting.expectOne({ method: 'GET', url: `${environment.apiUrl}/fixed_routes/${id}` }),
-    );
+    respond(httpTesting.expectOne(isRouteById(id)));
     await harness.fixture.whenStable();
   }
 
@@ -103,7 +93,7 @@ describe('RouteDetail', () => {
   async function answerCampuses(
     respond: (request: TestRequest) => void = (request) => request.flush(CAMPUSES),
   ): Promise<void> {
-    respond(httpTesting.expectOne({ method: 'GET', url: `${environment.apiUrl}/campuses` }));
+    respond(httpTesting.expectOne(isCampusesList));
     await harness.fixture.whenStable();
   }
 
@@ -202,7 +192,7 @@ describe('RouteDetail', () => {
         id: 'rota-volta',
         direction: 'from_campus',
         weekdays: [2, 4],
-        departureTime: '18:10',
+        departure_time: '18:10:00',
         seats: 1,
       }),
     );
@@ -238,11 +228,21 @@ describe('RouteDetail', () => {
     expect(details()).toEqual(ROUTE_DETAILS);
   });
 
-  // CA14
+  // CA14: quando nenhuma linha atende ao pedido de um registro só, o servidor responde 406, com o
+  // código `PGRST116` no corpo. É a rota que não existe e também a que a regra por linha (RLS)
+  // esconde de quem não é o dono dela.
   it('avisa "Não achamos esta rota" e oferece o link "Minhas rotas" quando a rota não existe', async () => {
     await open('/rotas/rota-apagada');
     await answerRoute('rota-apagada', (request) =>
-      request.flush('Not Found', { status: 404, statusText: 'Not Found' }),
+      request.flush(
+        {
+          code: 'PGRST116',
+          details: 'The result contains 0 rows',
+          hint: null,
+          message: 'Cannot coerce the result to a single JSON object',
+        },
+        { status: 406, statusText: 'Not Acceptable' },
+      ),
     );
 
     expect(heading()).toBe('Não achamos esta rota');
@@ -278,7 +278,7 @@ describe('RouteDetail', () => {
       'o campus da rota não existe',
       async () => {
         await answerRoute(ROUTE_ID, (request) =>
-          request.flush({ ...ROUTE, campusId: 'campus-apagado' }),
+          request.flush({ ...ROUTE, campus_id: 'campus-apagado' }),
         );
         await answerCampuses();
       },

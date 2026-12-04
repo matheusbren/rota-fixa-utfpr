@@ -1,4 +1,3 @@
-import { HttpRequest } from '@angular/common/http';
 import {
   HttpTestingController,
   TestRequest,
@@ -7,22 +6,25 @@ import {
 import { DeferBlockBehavior, TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { environment } from '../../../../environments/environment';
 import { appConfig } from '../../../app.config';
 import {
   FakeSupabase,
   fakeSession,
   provideFakeSupabase,
 } from '../../../core/auth/testing/fake-supabase';
+import {
+  FixedRouteRow,
+  fixedRouteRow,
+  isActiveRoutesSearchOf,
+  isCampusesList,
+  isFixedRoutesSearch,
+  isRouteById,
+} from '../../../core/data/testing/fixed-routes-requests';
 
 // Os ids de duas contas, como o Supabase Auth os cria: UUIDs (architecture.md §5.1). A conta A é a
 // que entrou quando a tela abre; a conta B entra depois, no mesmo navegador.
 const ACCOUNT_A = '3f6c1a52-8e4b-4d27-9c1e-5a7b2d9e0f13';
 const ACCOUNT_B = 'b84d0e7a-2c91-4f5e-a6d3-1e9c7b4a2f68';
-
-// A coleção das rotas e a dos câmpus no json-server.
-const FIXED_ROUTES_URL = `${environment.apiUrl}/fixed_routes`;
-const CAMPUSES_URL = `${environment.apiUrl}/campuses`;
 
 // Os câmpus como o servidor os devolve; a rota guarda só o id do campus.
 const CAMPUSES = [
@@ -30,34 +32,21 @@ const CAMPUSES = [
   { id: 'guarapuava', name: 'Guarapuava', city: 'Guarapuava' },
 ];
 
-// Duas rotas ativas da conta A, como o servidor as devolve: uma de ida, do Centro para
-// Guarapuava, e uma de volta, de Curitiba para o Batel, com uma vaga só.
-const TO_CAMPUS_ROUTE = {
-  id: 'rota-do-centro',
-  driverId: ACCOUNT_A,
-  campusId: 'guarapuava',
-  direction: 'to_campus',
-  neighborhood: 'Centro',
-  meetingPoint: 'Frente da Padaria Central',
-  weekdays: [1, 3, 5],
-  departureTime: '07:30',
-  seats: 3,
-  suggestedFareCents: null,
-  status: 'active',
-  closedAt: null,
-  createdAt: '2026-11-20T10:00:00.000Z',
-};
-const FROM_CAMPUS_ROUTE = {
-  ...TO_CAMPUS_ROUTE,
+// Duas rotas ativas da conta A, como o servidor as devolve (a linha da tabela, com as colunas em
+// snake_case e a hora com os segundos): uma de ida, do Centro para Guarapuava, segunda, quarta e
+// sexta às 07:30, com 3 vagas, e uma de volta, de Curitiba para o Batel, com uma vaga só.
+const TO_CAMPUS_ROUTE = fixedRouteRow({ id: 'rota-do-centro', driver_id: ACCOUNT_A });
+const FROM_CAMPUS_ROUTE = fixedRouteRow({
   id: 'rota-do-batel',
-  campusId: 'curitiba',
+  driver_id: ACCOUNT_A,
+  campus_id: 'curitiba',
   direction: 'from_campus',
   neighborhood: 'Batel',
-  meetingPoint: 'Praça do Batel',
+  meeting_point: 'Praça do Batel',
   weekdays: [2, 4],
-  departureTime: '18:10',
+  departure_time: '18:10:00',
   seats: 1,
-};
+});
 
 // O que cada cartão mostra das duas rotas, na ordem em que o servidor as devolve: o sentido, os
 // dias, o horário e as vagas (CA16), com as regras de texto do CA13.
@@ -67,37 +56,21 @@ const TWO_CARDS = [
 ];
 
 // Uma rota ativa da conta B, do Portão para Curitiba, e o cartão dela.
-const ACCOUNT_B_ROUTE = {
-  ...TO_CAMPUS_ROUTE,
+const ACCOUNT_B_ROUTE = fixedRouteRow({
   id: 'rota-do-portao',
-  driverId: ACCOUNT_B,
-  campusId: 'curitiba',
+  driver_id: ACCOUNT_B,
+  campus_id: 'curitiba',
   neighborhood: 'Portão',
-  meetingPoint: 'Terminal do Portão',
+  meeting_point: 'Terminal do Portão',
   weekdays: [2, 4],
-  departureTime: '06:50',
+  departure_time: '06:50:00',
   seats: 2,
-};
+});
 const ACCOUNT_B_CARD = ['Portão → Curitiba', 'ter e qui', '06:50', '2 vagas'];
 
 const LOADING = 'Carregando as suas rotas…';
 const NO_ROUTES = 'Você ainda não publicou nenhuma rota';
 const LOAD_FAILED = 'Não foi possível carregar as suas rotas. Tente de novo.';
-
-// A busca das rotas ativas de uma conta, conferida pelo nome de cada parâmetro, e não pela URL
-// inteira, que muda com a ordem deles.
-function isActiveRoutesSearchOf(driverId: string): (request: HttpRequest<unknown>) => boolean {
-  return (request) =>
-    request.method === 'GET' &&
-    request.url === FIXED_ROUTES_URL &&
-    request.params.get('driverId') === driverId &&
-    request.params.get('status') === 'active';
-}
-
-// Qualquer busca de rotas, de qualquer conta ou de conta nenhuma.
-function isFixedRoutesSearch(request: HttpRequest<unknown>): boolean {
-  return request.method === 'GET' && request.url === FIXED_ROUTES_URL;
-}
 
 describe('MyRoutes', () => {
   let harness: RouterTestingHarness;
@@ -187,15 +160,12 @@ describe('MyRoutes', () => {
   async function answerCampuses(
     respond: (request: TestRequest) => void = (request) => request.flush(CAMPUSES),
   ): Promise<void> {
-    respond(httpTesting.expectOne({ method: 'GET', url: CAMPUSES_URL }));
+    respond(httpTesting.expectOne(isCampusesList));
     await harness.fixture.whenStable();
   }
 
   // As rotas ativas que o teste escolhe, com os nomes dos câmpus.
-  async function answerWithRoutes(
-    routes: (typeof TO_CAMPUS_ROUTE)[],
-    driverId = ACCOUNT_A,
-  ): Promise<void> {
+  async function answerWithRoutes(routes: FixedRouteRow[], driverId = ACCOUNT_A): Promise<void> {
     await answerActiveRoutes((request) => request.flush(routes), driverId);
     await answerCampuses();
   }
@@ -272,9 +242,7 @@ describe('MyRoutes', () => {
     await tap(cards()[1]);
 
     expect(TestBed.inject(Router).url).toBe('/rotas/rota-do-batel');
-    httpTesting
-      .expectOne({ method: 'GET', url: `${FIXED_ROUTES_URL}/rota-do-batel` })
-      .flush(FROM_CAMPUS_ROUTE);
+    httpTesting.expectOne(isRouteById('rota-do-batel')).flush(FROM_CAMPUS_ROUTE);
     await harness.fixture.whenStable();
     await answerCampuses();
     expect(heading()).toBe('Curitiba → Batel');

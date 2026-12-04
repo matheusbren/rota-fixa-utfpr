@@ -363,7 +363,7 @@ depois da troca da Tarefa 1.
 
 ## Tarefas
 
-- [ ] **Tarefa 1 — Levar os dados para o Supabase** _(Matheus; o SQL quem roda é ele, no
+- [x] **Tarefa 1 — Levar os dados para o Supabase** _(Matheus; o SQL quem roda é ele, no
       painel)_
   - Parte de: `a2ca9e7`.
   - Cobre: CA1, CA2. Cria no banco as regras do CA3 e do CA4, que a Tarefa 6 prova.
@@ -466,6 +466,15 @@ depois da troca da Tarefa 1.
 - [ ] **Tarefa 4 — Editar a rota (PUT), com o resolver ligado** _(Matheus)_
   - Depende de: Tarefa 1 e Tarefa 2 já na branch.
   - Cobre: CA5, CA6, CA7, CA8, CA12, CA13.
+  - Da triagem da Tarefa 1 (`reviews/tarefa-01-decisoes-r1.md`), antes de tudo:
+    - o primeiro teste novo do `fixed-routes.service.spec.ts` é uma linha encerrada, com
+      `closed_at` e `suggested_fare_cents` preenchidos, para provar as três colunas do
+      mapeador que hoje nenhum teste prova;
+    - os dois comentários do `fixed-routes.service.ts` que dizem "até o `errorInterceptor`
+      nascer" passam a dizer o que a §2.1 do `architecture.md` diz: o interceptor avisa, e o
+      Service continua transformando a falha em resultado;
+    - o comentário "só este arquivo conhece este formato" é acertado, e o arquivo de apoio
+      dos testes passa a dizer que a cópia das 13 colunas é de propósito.
   - Primeiro passo, antes de construir a tela: um `PUT` de verdade numa rota minha, pelo
     Console do navegador, para confirmar que o projeto aceita. Se ele recusar (CORS ou regra
     do PostgREST), a saída é salvar com `PATCH` e avisar o Matheus que o `PUT` não entrou: como
@@ -523,6 +532,15 @@ depois da troca da Tarefa 1.
       ele)_
   - Depende de: todas.
   - Cobre: CA3, CA4 (a prova das duas contas), e a faxina, que não muda comportamento.
+  - Da triagem da Tarefa 1 (`reviews/tarefa-01-decisoes-r1.md`), na faxina:
+    - a frase "só ele conhece a chave" (`architecture.md` §2.1 e `auth.interceptor.ts`) passa
+      a dizer "nenhum Service escreve a chave", porque o `supabase.ts` também a lê;
+    - o cabeçalho do `supabase/schema.sql` diz que o arquivo roda uma vez só;
+    - a árvore da §3 do `architecture.md` ganha a pasta `supabase/`, com a frase de que o SQL
+      e as regras por linha moram nela e de que o banco não lê o arquivo;
+    - os testes do interceptor e dos Services citam o CA1 e o CA2 desta spec;
+    - o texto do `TODO #20` do conflito e o parágrafo do `authInterceptor` na §2.1 já mudaram
+      na Tarefa 1: não procurar de novo.
   - A prova, com o app rodando (`npm start`) e um print de cada passo, para o PR:
     1. Entrar com a conta A e publicar uma rota. Copiar o id dela, que é o trecho do endereço
        depois de `/rotas/` e antes do `?`.
