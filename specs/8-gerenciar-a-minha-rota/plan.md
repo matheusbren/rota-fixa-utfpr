@@ -410,7 +410,7 @@ depois da troca da Tarefa 1.
     - nenhuma tela mudou: este comando não lista nada:
       `git diff --stat a2ca9e7 -- apps/web/src/app/features apps/web/src/app/shared ':(exclude)*.spec.ts' ':(exclude)*.resolver.ts'`
 
-- [ ] **Tarefa 2 — Criar a página não encontrada, a rota coringa e o resolver** _(Matheus)_
+- [x] **Tarefa 2 — Criar a página não encontrada, a rota coringa e o resolver** _(Matheus)_
   - Parte de: `a2ca9e7`. Não depende de nenhuma outra tarefa.
   - Cobre: CA14. Prepara o CA12 e o CA13: o resolver nasce e é testado aqui, e quem o liga na
     rota de editar é a Tarefa 4.
@@ -541,6 +541,12 @@ depois da troca da Tarefa 1.
     - os testes do interceptor e dos Services citam o CA1 e o CA2 desta spec;
     - o texto do `TODO #20` do conflito e o parágrafo do `authInterceptor` na §2.1 já mudaram
       na Tarefa 1: não procurar de novo.
+  - Da triagem da Tarefa 2 (`reviews/tarefa-02-decisoes-r1.md`), na faxina:
+    - um teste no `app.spec.ts` que toca em "Voltar ao início", sem e com sessão;
+    - o comentário da rota `nao-encontrada` no `app.routes.ts` diz que ela existe para dar
+      nome ao destino do resolver;
+    - a §3 do `architecture.md` ganha o `not-found` em `core/layout/`, e a §4 passa a dizer
+      que a conferência de "dono da rota" mora no resolver, e não num guard.
   - A prova, com o app rodando (`npm start`) e um print de cada passo, para o PR:
     1. Entrar com a conta A e publicar uma rota. Copiar o id dela, que é o trecho do endereço
        depois de `/rotas/` e antes do `?`.

@@ -30,8 +30,19 @@ export const routes: Routes = [
         path: '',
         loadChildren: () => import('./features/auth/auth.routes').then((m) => m.authRoutes),
       },
+      // A página não encontrada, dentro da casca, com o menu (architecture.md §4). As duas rotas vêm
+      // por último: o `**` serve para qualquer endereço, e só pode pegar o que nenhuma outra rota
+      // reconheceu. `nao-encontrada` é para onde o `fixedRouteResolver` manda a rota que não existe,
+      // não é de quem entrou ou foi encerrada; no `**`, o endereço digitado continua na barra do
+      // navegador.
+      {
+        path: 'nao-encontrada',
+        loadComponent: () => import('./core/layout/not-found/not-found').then((m) => m.NotFound),
+      },
+      {
+        path: '**',
+        loadComponent: () => import('./core/layout/not-found/not-found').then((m) => m.NotFound),
+      },
     ],
   },
-  // TODO #5: o endereço desconhecido passa a levar à busca de rotas.
-  { path: '**', redirectTo: 'criar-conta' },
 ];

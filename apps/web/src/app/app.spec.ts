@@ -71,22 +71,48 @@ describe('App', () => {
   }
 
   // US01, CA1
-  it.each(['/criar-conta', '/endereco-que-nao-existe'])(
-    'mostra a tela de cadastro no palco central, entre o cabeçalho e o rodapé, ao abrir %s',
-    async (url) => {
-      setUp();
+  it('mostra a tela de cadastro no palco central, entre o cabeçalho e o rodapé, ao abrir /criar-conta', async () => {
+    setUp();
 
-      await open(url);
+    await open('/criar-conta');
+
+    const topBar = page.querySelector('app-top-bar');
+    const main = page.querySelector('main');
+    const footer = page.querySelector('app-footer');
+
+    expect(router.url).toBe('/criar-conta');
+    expect(topBar).not.toBeNull();
+    expect(main).not.toBeNull();
+    expect(footer).not.toBeNull();
+    expect(main?.querySelector('app-sign-up h1')?.textContent).toContain('Criar conta');
+    expect(comesAfter(topBar as Element, main as Element)).toBe(true);
+    expect(comesAfter(main as Element, footer as Element)).toBe(true);
+  });
+
+  // US11, CA14: o endereço que o app não conhece abre a página não encontrada dentro da casca, com
+  // o menu, e continua na barra do navegador. Ele não leva mais à tela de criar conta.
+  it.each<[string, Provider[]]>([
+    ['sem sessão', []],
+    ['com sessão', provideFakeSupabase({ session: fakeSession('conta-da-ana') })],
+  ])(
+    '%s, mostra a página não encontrada entre o cabeçalho e o rodapé, com o endereço mantido, ao abrir /endereco-que-nao-existe',
+    async (_, providers) => {
+      setUp(...providers);
+
+      await open('/endereco-que-nao-existe');
 
       const topBar = page.querySelector('app-top-bar');
       const main = page.querySelector('main');
       const footer = page.querySelector('app-footer');
 
-      expect(router.url).toBe('/criar-conta');
+      expect(router.url).toBe('/endereco-que-nao-existe');
       expect(topBar).not.toBeNull();
       expect(main).not.toBeNull();
       expect(footer).not.toBeNull();
-      expect(main?.querySelector('app-sign-up h1')?.textContent).toContain('Criar conta');
+      expect(page.querySelector('app-side-nav')).not.toBeNull();
+      expect(main?.querySelector('app-not-found h1')?.textContent?.trim()).toBe(
+        'Não achamos esta página',
+      );
       expect(comesAfter(topBar as Element, main as Element)).toBe(true);
       expect(comesAfter(main as Element, footer as Element)).toBe(true);
     },
