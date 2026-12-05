@@ -1,8 +1,8 @@
 # 🎨 Tokens de Design
 
 **Projeto:** Rota Fixa UTFPR
-**Versão:** 1.1.1
-**Última atualização:** 22/11/2026
+**Versão:** 1.1.2
+**Última atualização:** 05/12/2026
 
 > 🤖 **Este documento existe para a IA parar de inventar um botão diferente a cada
 > tela.** Não é um design system — é o mínimo que dá à prototipagem assistida algo a
@@ -171,7 +171,7 @@ Os valores abaixo alimentam o `manifest.webmanifest` no `/utf-setup` (ID3).
 | Ícone | placa amarela (`#F5B800`) com o trajeto em asfalto: ponto vazado (bairro), linha e ponto cheio (campus). Tamanhos 192 px, 512 px e 512 px maskable, com o desenho dentro da zona segura de 80% |
 | Modo de exibição (`display`) | `standalone` |
 | Orientação (`orientation`) | `portrait` |
-| URL inicial (`start_url`) | `/agenda` |
+| URL inicial (`start_url`) | `/`: a raiz leva a "Minhas rotas" (`SIGNED_IN_HOME`), e quem não entrou passa antes pela tela de entrar. Era `/agenda`, tela que ainda não existe (US08) |
 | Comportamento visual offline | A agenda dos próximos dias fica salva no aparelho (US17). Sem rede, a agenda abre com a faixa escura "Sem conexão. Agenda salva hoje às 17:42, pode estar desatualizada."; ações que precisam de rede (liberar vaga, ver embarque) ficam desabilitadas e dizem o motivo. Se o app nunca abriu com conexão, aparece a tela "Sem conexão" com o botão "Tentar de novo", e nunca uma tela em branco |
 
 ## Protótipo
