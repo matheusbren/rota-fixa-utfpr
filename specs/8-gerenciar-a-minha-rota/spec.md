@@ -137,6 +137,24 @@ própria tela, antes de enviar qualquer coisa.
       endereço digitado continua na barra do navegador, e o endereço desconhecido não leva mais
       à tela de criar conta.
 
+### A tela da rota busca antes de abrir
+
+Emenda de 05/12/2026, feita depois da aprovação. O enunciado completo da Atividade 15 só abriu
+nesse dia, e pede que a tela de detalhe use um resolver e que o id que não existe leve à página
+não encontrada. O critério abaixo troca a primeira parte do CA14 da US04
+(`specs/4-publicar-rota-fixa/spec.md`): a frase "Não achamos esta rota" sai da tela da rota.
+
+- [ ] **CA17 — Dado** o endereço `/rotas/<id>`, **quando** eu o abro, **então** a rota é
+      buscada antes de a tela abrir, por um resolver, e a tela já nasce com os dados (US04,
+      CA13); o aviso "Rota publicada", de quem chega pelo envio do formulário, continua
+      aparecendo (US04, CA9). **Quando** o id não existe (inclusive um que não tem formato de
+      id, como `abc` ou `999999`) ou é de uma rota que não posso ler (de outra conta, ou sem
+      ter entrado), **então** vejo a página não encontrada, com o menu do app, e o endereço que
+      pedi continua na barra do navegador. **Quando** a busca falha (sem conexão ou erro do
+      servidor), **então** a tela da rota abre com "Não foi possível carregar a rota. Tente de
+      novo." e o botão "Tentar de novo", que busca outra vez (US04, CA14), e a faixa global de
+      erro diz a causa (CA15); se a nova busca não acha a rota, vejo a página não encontrada.
+
 ### O aviso global de erro
 
 A faixa fica na casca do app, entre o cabeçalho e o conteúdo da tela, e vale para qualquer
