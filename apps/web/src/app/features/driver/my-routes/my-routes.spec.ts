@@ -19,6 +19,7 @@ import {
   isCampusesList,
   isFixedRoutesSearch,
   isRouteById,
+  whenRequested,
 } from '../../../core/data/testing/fixed-routes-requests';
 
 // Os ids de duas contas, como o Supabase Auth os cria: UUIDs (architecture.md §5.1). A conta A é a
@@ -198,6 +199,22 @@ describe('MyRoutes', () => {
     );
   }
 
+  // Os links de cada item da lista, pelo texto e pelo endereço, como a pessoa os enxerga (US11,
+  // CA5).
+  function itemLinks(): [text: string, href: string | null][][] {
+    return Array.from(page.querySelectorAll('main li')).map((item) =>
+      Array.from(item.querySelectorAll('a')).map((link) => [
+        link.textContent?.trim() ?? '',
+        link.getAttribute('href'),
+      ]),
+    );
+  }
+
+  // O aviso de sucesso do palco (o `app-banner`), que a pessoa vê ao voltar da tela de editar.
+  function statusText(): string | undefined {
+    return page.querySelector('main [role="status"]')?.textContent?.trim();
+  }
+
   // CA16: carregar é buscar as rotas e os nomes dos câmpus delas. Enquanto qualquer uma das duas
   // buscas não volta, a tela avisa que está carregando. A pessoa chega pelo menu, vindo de outra
   // tela: o teste responde à abertura do app e vai para a de publicar ("Publicar uma rota fixa", que
@@ -247,6 +264,63 @@ describe('MyRoutes', () => {
     await answerCampuses();
     expect(heading()).toBe('Curitiba → Batel');
   });
+
+  // US11, CA5: cada item da lista tem o próprio "Editar", ao lado do cartão dele, que leva à tela
+  // de editar daquela rota. O cartão continua lá, e continua abrindo a tela da rota (CA16).
+  it('mostra, em cada item da lista, o cartão e o link "Editar" para a tela de editar daquela rota', async () => {
+    await answerWithRoutes([TO_CAMPUS_ROUTE, FROM_CAMPUS_ROUTE]);
+
+    expect(itemLinks()).toEqual([
+      [['Editar', '/minhas-rotas/rota-do-centro/editar']],
+      [['Editar', '/minhas-rotas/rota-do-batel/editar']],
+    ]);
+    expect(cardContents()).toEqual(TWO_CARDS);
+  });
+
+  // US11, CA5: tocar em "Editar" abre a tela de editar daquela rota. Antes de a tela abrir, o
+  // resolver busca a rota pelo id e o campus dela; aberta, o formulário pede os câmpus. O teste faz
+  // o papel do servidor nas três buscas. O toque começa a navegação, que espera o resolver: por
+  // isso o teste espera cada requisição dele sair (`whenRequested`), e não o app parar.
+  it('abre a tela de editar da rota ao tocar no "Editar" dela', async () => {
+    await answerWithRoutes([TO_CAMPUS_ROUTE, FROM_CAMPUS_ROUTE]);
+
+    const editLink = byText<HTMLAnchorElement>('li:nth-child(2) a', 'Editar');
+    expect(editLink, 'link "Editar"').toBeDefined();
+    editLink?.click();
+    (await whenRequested(httpTesting, isRouteById('rota-do-batel'))).flush(FROM_CAMPUS_ROUTE);
+    (await whenRequested(httpTesting, isCampusesList)).flush(CAMPUSES);
+    await harness.fixture.whenStable();
+    await answerCampuses();
+
+    expect(TestBed.inject(Router).url).toBe('/minhas-rotas/rota-do-batel/editar');
+    expect(heading()).toBe('Editar rota');
+  });
+
+  // US11, CA6: quem salva a edição volta para cá com `?aviso=rota-salva` na URL e vê o aviso, com a
+  // lista embaixo. Sem o `aviso`, nenhum aviso aparece.
+  it('mostra o aviso "Alterações salvas" a quem chega com aviso=rota-salva na URL', async () => {
+    await answerWithRoutes([TO_CAMPUS_ROUTE, FROM_CAMPUS_ROUTE]);
+    expect(statusText()).toBeUndefined();
+
+    await harness.navigateByUrl('/minhas-rotas?aviso=rota-salva');
+
+    expect(statusText()).toBe('Alterações salvas');
+    expect(cardContents()).toEqual(TWO_CARDS);
+  });
+
+  // US11, CA6: o texto do aviso nunca vem da URL. Um valor que a tela não conhece, inclusive o nome
+  // de algo que todo objeto do JavaScript tem (`constructor`), não mostra aviso nenhum.
+  it.each(['outro-aviso', 'constructor', ''])(
+    'não mostra aviso nenhum a quem chega com aviso=%j na URL',
+    async (aviso) => {
+      await answerWithRoutes([TO_CAMPUS_ROUTE]);
+
+      await harness.navigateByUrl(`/minhas-rotas?aviso=${aviso}`);
+
+      expect(statusText()).toBeUndefined();
+      expect(cards()).toHaveLength(1);
+    },
+  );
 
   // CA16
   it('avisa "Você ainda não publicou nenhuma rota" e oferece o link "Publicar uma rota fixa" quando não há rota ativa', async () => {

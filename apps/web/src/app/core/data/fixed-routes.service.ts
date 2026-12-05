@@ -63,8 +63,22 @@ export interface ConflictingFixedRoute {
 export type FixedRoutePublication =
   PublishedFixedRoute | ConflictingFixedRoute | { status: 'failed' };
 
+// A rota gravada com os dados novos (US11, CA6).
+export interface SavedFixedRoute {
+  status: 'saved';
+  route: FixedRoute;
+}
+
+// O que a edição devolve, como a publicação: um resultado só, que a tela lê, e nunca o erro
+// técnico (architecture.md §2.1). A rota salva; a outra rota ativa do motorista que conflita com
+// ela (US11, CA7); ou `failed` quando a conferência ou a gravação falha, sem conexão ou com erro do
+// servidor (CA8).
+export type FixedRouteUpdate = SavedFixedRoute | ConflictingFixedRoute | { status: 'failed' };
+
 // A linha da tabela `fixed_routes`, como a API do Supabase (PostgREST) a devolve: as colunas em
-// snake_case (architecture.md §5.1). Só este arquivo conhece este formato.
+// snake_case (architecture.md §5.1). No app, só este arquivo conhece este formato: as telas recebem
+// o modelo. O apoio dos testes (`testing/fixed-routes-requests.ts`) repete as 13 colunas de
+// propósito, porque lá o teste faz o papel do servidor.
 interface FixedRouteRow {
   id: string;
   driver_id: string;
@@ -140,9 +154,9 @@ function toFixedRoute(row: FixedRouteRow): FixedRoute {
   };
 }
 
-// O caminho de volta do mapeador: a rota nova vira as colunas que a publicação manda. Só os campos
-// da rota vão: o que mais vier junto fica de fora.
-function toFixedRouteRow(route: NewFixedRoute): NewFixedRouteRow {
+// O caminho de volta do mapeador, na publicação: a rota nova vira as colunas que a publicação
+// manda. Só os campos da rota vão: o que mais vier junto fica de fora.
+function toNewFixedRouteRow(route: NewFixedRoute): NewFixedRouteRow {
   return {
     driver_id: route.driverId,
     campus_id: route.campusId,
@@ -152,6 +166,19 @@ function toFixedRouteRow(route: NewFixedRoute): NewFixedRouteRow {
     weekdays: route.weekdays,
     departure_time: route.departureTime,
     seats: route.seats,
+  };
+}
+
+// O caminho de volta do mapeador, na edição: a rota inteira vira a linha inteira, com as 13
+// colunas, porque o `PUT` troca a linha toda, e o PostgREST o recusa se faltar alguma.
+function toFixedRouteRow(route: FixedRoute): FixedRouteRow {
+  return {
+    id: route.id,
+    ...toNewFixedRouteRow(route),
+    suggested_fare_cents: route.suggestedFareCents,
+    status: route.status,
+    closed_at: route.closedAt,
+    created_at: route.createdAt,
   };
 }
 
@@ -228,8 +255,9 @@ export class FixedRoutesService {
   // As rotas ativas do motorista para "Minhas rotas", cada uma com o campus dela, porque o cartão
   // mostra o nome do campus, e a rota só guarda o id. São duas buscas; juntar as duas numa
   // consulta só fica para depois, e a tela não muda. A falha de qualquer uma das duas é `failed`
-  // (CA16): até o `errorInterceptor` nascer, é aqui que a falha vira o resultado que a tela espera
-  // (architecture.md §2.1), e o Observable nunca termina em erro.
+  // (CA16): o `errorInterceptor` avisa a causa, na faixa da casca, e devolve o mesmo erro; é aqui
+  // que a falha continua virando o resultado que a tela espera (architecture.md §2.1), e o
+  // Observable nunca termina em erro.
   lookupActiveByDriver(driverId: string): Observable<ActiveFixedRoutesLookup> {
     return this.findActiveByDriver(driverId).pipe(
       switchMap((routes) =>
@@ -248,13 +276,13 @@ export class FixedRoutesService {
   // Antes de gravar, confere as rotas ativas do motorista: a que coincide com uma delas não é
   // gravada, e o resultado é a rota que conflita (CA12).
   // Sem conexão ou com erro do servidor, na conferência ou na gravação, o resultado é `failed`
-  // (CA11): sem as rotas ativas não há como conferir, então nada é gravado. Até o
-  // `errorInterceptor` nascer, é aqui que a falha vira o resultado que a tela espera
-  // (architecture.md §2.1).
+  // (CA11): sem as rotas ativas não há como conferir, então nada é gravado. O `errorInterceptor`
+  // avisa a causa, na faixa da casca, e devolve o mesmo erro; é aqui que a falha continua virando o
+  // resultado que a tela espera (architecture.md §2.1).
   // TODO #20: o conflito ainda é conferido aqui, sobre as rotas ativas lidas da tabela
   // `fixed_routes`; a conferência vai para o banco, e a tela não muda (architecture.md §2.1).
   publish(route: NewFixedRoute): Observable<FixedRoutePublication> {
-    const row = toFixedRouteRow({
+    const row = toNewFixedRouteRow({
       ...route,
       neighborhood: route.neighborhood.trim(),
       meetingPoint: route.meetingPoint.trim(),
@@ -277,6 +305,50 @@ export class FixedRoutesService {
           );
       }),
       catchError(() => of<FixedRoutePublication>({ status: 'failed' })),
+    );
+  }
+
+  // Grava a rota editada, com `PUT`, que troca a linha inteira (US11, CA6). O PostgREST só aceita o
+  // `PUT` com três regras: o filtro é só a chave (`id=eq.<id>`), o corpo traz as 13 colunas, e o
+  // `id` do corpo é o mesmo da URL. Quem chama entrega a rota inteira: os campos do formulário com
+  // os valores novos, e o resto (id, motorista, rateio, estado, encerramento e criação) como veio
+  // do banco. Os espaços das pontas do bairro e do ponto de encontro não são gravados, como na
+  // publicação. O `Prefer` pede a linha gravada de volta, que vem numa lista com um item; sem a
+  // linha não há rota salva para entregar, e o resultado é `failed`.
+  // Antes de gravar, confere as outras rotas ativas do motorista: a própria rota editada não
+  // conta, senão ninguém a salvaria sem mudar o dia ou o horário (CA7). A que coincide com outra
+  // não é gravada, e o resultado é a rota que conflita.
+  // Sem conexão ou com erro do servidor, na conferência ou na gravação, o resultado é `failed`
+  // (CA8), como na publicação: o `errorInterceptor` avisa a causa, e é aqui que a falha vira o
+  // resultado que a tela espera (architecture.md §2.1).
+  // O `PUT` grava de novo a rota que foi excluída em outra aba: risco aceito (spec da US11, "Fora
+  // de escopo"). A conferência do conflito é a mesma da publicação, com a mesma dívida anotada lá
+  // (Issue #20).
+  update(route: FixedRoute): Observable<FixedRouteUpdate> {
+    const row = toFixedRouteRow({
+      ...route,
+      neighborhood: route.neighborhood.trim(),
+      meetingPoint: route.meetingPoint.trim(),
+    });
+    return this.findActiveByDriver(route.driverId).pipe(
+      switchMap((activeRoutes) => {
+        const otherRoutes = activeRoutes.filter(({ id }) => id !== route.id);
+        const conflict = findConflict(route, otherRoutes);
+        if (conflict) {
+          return of<FixedRouteUpdate>({ status: 'conflict', route: conflict });
+        }
+        return this.http
+          .put<FixedRouteRow[]>(this.url, row, {
+            params: { id: `eq.${route.id}` },
+            headers: { Prefer: 'return=representation' },
+          })
+          .pipe(
+            map(([saved]): FixedRouteUpdate =>
+              saved ? { status: 'saved', route: toFixedRoute(saved) } : { status: 'failed' },
+            ),
+          );
+      }),
+      catchError(() => of<FixedRouteUpdate>({ status: 'failed' })),
     );
   }
 }

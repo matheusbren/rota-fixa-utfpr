@@ -11,6 +11,7 @@ import {
   ActiveFixedRoutesLookup,
   FixedRouteLookup,
   FixedRoutePublication,
+  FixedRouteUpdate,
   FixedRoutesService,
   NewFixedRoute,
 } from './fixed-routes.service';
@@ -20,6 +21,7 @@ import {
   isActiveRoutesSearchOf,
   isCampusesList,
   isRouteById,
+  isRouteUpdateOf,
 } from './testing/fixed-routes-requests';
 
 // O pedido de um registro só ao PostgREST: um objeto, em vez de uma lista com um item.
@@ -94,6 +96,73 @@ const CREATED_ROUTE: FixedRoute = {
   closedAt: null,
   createdAt: '2026-11-25T10:00:00+00:00',
 };
+
+// A rota editada, como a tela de editar a entrega: o modelo inteiro (US11, CA6). Os campos do
+// formulário vêm com os valores novos, com os espaços das pontas que a pessoa digitou; o id, o
+// motorista, o rateio, o estado, o encerramento e a criação voltam como vieram do banco.
+const EDITED_ROUTE: FixedRoute = {
+  id: 'rota-editada',
+  driverId: 'motorista-42',
+  campusId: 'curitiba',
+  direction: 'to_campus',
+  neighborhood: '  Batel ',
+  meetingPoint: ' Praça do Batel  ',
+  weekdays: [2, 4],
+  departureTime: '18:10',
+  seats: 1,
+  suggestedFareCents: 1250,
+  status: 'active',
+  closedAt: null,
+  createdAt: '2026-11-18T09:00:00+00:00',
+};
+
+// A rota editada como ela é gravada: a linha inteira, com as 13 colunas da tabela, porque o `PUT`
+// troca a linha toda. O bairro e o ponto de encontro vão sem os espaços das pontas.
+const EDITED_ROW: FixedRouteRow = {
+  id: 'rota-editada',
+  driver_id: 'motorista-42',
+  campus_id: 'curitiba',
+  direction: 'to_campus',
+  neighborhood: 'Batel',
+  meeting_point: 'Praça do Batel',
+  weekdays: [2, 4],
+  departure_time: '18:10',
+  seats: 1,
+  suggested_fare_cents: 1250,
+  status: 'active',
+  closed_at: null,
+  created_at: '2026-11-18T09:00:00+00:00',
+};
+
+// As 13 colunas de `fixed_routes` (plano da US11, "Colunas do banco x campos do modelo"). O `PUT`
+// que não manda todas é recusado pelo PostgREST.
+const FIXED_ROUTE_COLUMNS = [
+  'campus_id',
+  'closed_at',
+  'created_at',
+  'departure_time',
+  'direction',
+  'driver_id',
+  'id',
+  'meeting_point',
+  'neighborhood',
+  'seats',
+  'status',
+  'suggested_fare_cents',
+  'weekdays',
+];
+
+// A linha gravada, como o banco a devolve, com a hora com os segundos, e a mesma rota como o
+// Service a entrega.
+const SAVED_ROW: FixedRouteRow = { ...EDITED_ROW, departure_time: '18:10:00' };
+const SAVED_ROUTE: FixedRoute = {
+  ...EDITED_ROUTE,
+  neighborhood: 'Batel',
+  meetingPoint: 'Praça do Batel',
+};
+
+// A gravação da rota editada: o `PUT` na linha do id dela.
+const isEditedRouteUpdate = isRouteUpdateOf('rota-editada');
 
 // Uma rota ativa do mesmo motorista, já gravada, nos dias e no horário que o teste escolhe: a
 // linha como o banco a devolve...
@@ -248,6 +317,35 @@ describe('FixedRoutesService', () => {
     });
   });
 
+  // O mapeador também traduz as três colunas que só a rota encerrada ou com rateio preenche: o
+  // `status`, o `closed_at` e o `suggested_fare_cents`. A busca pelo id devolve a rota encerrada
+  // como ela está no banco: quem a recusa é o resolver da tela de editar (US11, CA12).
+  it('entrega a rota encerrada com o estado, a data do encerramento e o rateio que vieram do banco', () => {
+    const closedRow: FixedRouteRow = {
+      ...CREATED_ROW,
+      id: 'rota-encerrada',
+      suggested_fare_cents: 1250,
+      status: 'closed',
+      closed_at: '2026-12-01T18:00:00+00:00',
+    };
+    const lookup = findById('rota-encerrada');
+
+    httpTesting.expectOne(isRouteById('rota-encerrada')).flush(closedRow);
+    httpTesting.expectOne(isCampusesList).flush([GUARAPUAVA]);
+
+    expect(lookup.result()).toEqual({
+      status: 'found',
+      route: {
+        ...CREATED_ROUTE,
+        id: 'rota-encerrada',
+        suggestedFareCents: 1250,
+        status: 'closed',
+        closedAt: '2026-12-01T18:00:00+00:00',
+      },
+      campus: GUARAPUAVA,
+    });
+  });
+
   // CA14: o PostgREST não responde 404 para a rota que não existe. Quando nenhuma linha atende ao
   // pedido de um registro só, a resposta é 406, com o código `PGRST116`: é a rota que não existe e
   // também a que a regra por linha (RLS) esconde, por ser de outra conta. E o id que não é um UUID
@@ -393,6 +491,115 @@ describe('FixedRoutesService', () => {
       expect(publication.result()).toEqual({ status: 'failed' });
     },
   );
+
+  // Salva a rota editada e guarda o que a edição devolve.
+  function update(): { result: () => FixedRouteUpdate | undefined; failure: () => unknown } {
+    let edition: FixedRouteUpdate | undefined;
+    let failure: unknown;
+    fixedRoutes.update(EDITED_ROUTE).subscribe({
+      next: (result) => (edition = result),
+      error: (reason: unknown) => (failure = reason),
+    });
+    return { result: () => edition, failure: () => failure };
+  }
+
+  // US11, CA6: a edição é gravada com `PUT`, que troca a linha inteira. O PostgREST só o aceita com
+  // três regras: o filtro é só a chave (`id=eq.<id>`), o corpo traz as 13 colunas da tabela, e o
+  // `id` do corpo é o mesmo da URL. Por isso o teste confere a lista de colunas do corpo: se a
+  // tabela ganhar uma coluna, é aqui que alguém lembra de mandá-la. Os campos do formulário vão com
+  // os valores novos; o id, o motorista, o rateio, o estado, o encerramento e a criação voltam como
+  // vieram. Antes, confere as rotas ativas do motorista (CA7). O `Prefer` pede a linha gravada de
+  // volta, que vem numa lista com um item. O teste faz o papel do banco.
+  it('grava a rota editada com PUT na linha do id, com as 13 colunas e sem os espaços das pontas, e devolve a rota salva', () => {
+    const edition = update();
+
+    answerActiveRoutes([activeRow('outros-dias', [1, 3], '18:10')]);
+    const request = httpTesting.expectOne(isEditedRouteUpdate);
+    expect(request.request.params.keys()).toEqual(['id']);
+    expect(Object.keys(request.request.body).sort()).toEqual(FIXED_ROUTE_COLUMNS);
+    expect(request.request.body).toEqual(EDITED_ROW);
+    expect(request.request.headers.get('Prefer')).toBe('return=representation');
+
+    request.flush([SAVED_ROW]);
+
+    expect(edition.result()).toEqual({ status: 'saved', route: SAVED_ROUTE });
+  });
+
+  // US11, CA7: a própria rota que está sendo editada não conta na conferência. Ela está entre as
+  // rotas ativas do motorista, com os dias e o horário de antes, que coincidem com os novos: se
+  // contasse, ninguém salvaria uma rota sem mudar o dia ou o horário dela.
+  it('não conta a própria rota editada na conferência do conflito', () => {
+    const edition = update();
+
+    answerActiveRoutes([
+      activeRow('rota-editada', [2, 4], '18:00'),
+      activeRow('cedo', [2], '07:30'),
+    ]);
+    httpTesting.expectOne(isEditedRouteUpdate).flush([SAVED_ROW]);
+
+    expect(edition.result()).toEqual({ status: 'saved', route: SAVED_ROUTE });
+  });
+
+  // US11, CA7: a conferência vem antes da gravação. A rota editada que coincide com outra rota
+  // ativa do mesmo motorista não é gravada, e a edição devolve a rota que conflita, para a tela
+  // mostrar os dados dela.
+  it('não grava a rota editada que coincide com outra rota ativa do motorista e devolve a rota que conflita', () => {
+    const edition = update();
+
+    answerActiveRoutes([
+      activeRow('rota-editada', [2, 4], '18:10'),
+      activeRow('rota-ativa', [4], '18:40'),
+    ]);
+
+    httpTesting.expectNone(isEditedRouteUpdate);
+    expect(edition.result()).toEqual({
+      status: 'conflict',
+      route: activeRoute('rota-ativa', [4], '18:40'),
+    });
+  });
+
+  // US11, CA7 e CA8: sem as rotas ativas não há como conferir o conflito, então nada é gravado. A
+  // edição devolve `failed`, a mesma falha da gravação, e nunca o erro técnico.
+  it.each(FAILURES)(
+    'devolve a edição que falhou, sem gravar, quando a busca das rotas ativas fica %s',
+    (_, fail) => {
+      const edition = update();
+
+      fail(httpTesting.expectOne(isActiveRoutesSearch));
+
+      httpTesting.expectNone(isEditedRouteUpdate);
+      expect(edition.failure()).toBeUndefined();
+      expect(edition.result()).toEqual({ status: 'failed' });
+    },
+  );
+
+  // US11, CA8: a gravação falha sem conexão (o navegador nem recebe resposta) ou com erro do
+  // servidor. A edição devolve `failed`, e nunca o erro técnico (architecture.md §2.1): o
+  // Observable não termina em erro, então a tela que o lê não guarda erro nenhum.
+  it.each(FAILURES)(
+    'devolve a edição que falhou, sem o erro técnico, quando a gravação fica %s',
+    (_, fail) => {
+      const edition = update();
+
+      answerActiveRoutes([]);
+      fail(httpTesting.expectOne(isEditedRouteUpdate));
+
+      expect(edition.failure()).toBeUndefined();
+      expect(edition.result()).toEqual({ status: 'failed' });
+    },
+  );
+
+  // O `PUT` responde com a lista das linhas gravadas, que é a rota e só ela. Sem a linha não há
+  // rota salva para entregar à tela: para ela, a gravação falhou.
+  it('devolve a edição que falhou quando a resposta vem sem a linha gravada', () => {
+    const edition = update();
+
+    answerActiveRoutes([]);
+    httpTesting.expectOne(isEditedRouteUpdate).flush([]);
+
+    expect(edition.failure()).toBeUndefined();
+    expect(edition.result()).toEqual({ status: 'failed' });
+  });
 
   // Busca as rotas ativas do motorista para "Minhas rotas" e guarda o que a busca devolve.
   function lookupActiveRoutes(): {

@@ -1,13 +1,18 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
-import { catchError, exhaustMap, filter, of, startWith, switchMap } from 'rxjs';
+import { Observable, catchError, exhaustMap, filter, of, startWith, switchMap } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { CampusesService } from '../../../core/data/campuses.service';
-import { FixedRoutesService, NewFixedRoute } from '../../../core/data/fixed-routes.service';
+import {
+  FixedRoutePublication,
+  FixedRouteUpdate,
+  FixedRoutesService,
+  NewFixedRoute,
+} from '../../../core/data/fixed-routes.service';
 import { PostalCodeLookup, PostalCodeService } from '../../../core/data/postal-code.service';
-import { FixedRouteDirection } from '../../../core/models/fixed-route';
+import { FixedRoute, FixedRouteDirection } from '../../../core/models/fixed-route';
 import { WeekdaysPipe } from '../../../shared/pipes/weekdays.pipe';
 import { FormField } from '../../../shared/ui/form-field/form-field';
 import { WeekdayPicker } from '../../../shared/ui/weekday-picker/weekday-picker';
@@ -70,6 +75,38 @@ const POSTAL_CODE_NOTICES: Record<'not-found' | 'failed', string> = {
   failed: 'Não deu para buscar o CEP agora. Digite o bairro.',
 };
 
+// O que o toque no botão envia: a rota nova, para publicar, ou a rota inteira com os dados novos,
+// para salvar a edição (US11, CA6).
+type Submission =
+  { action: 'publish'; route: NewFixedRoute } | { action: 'update'; route: FixedRoute };
+
+// Os textos que mudam com o modo da tela: o título, o botão (parado e durante o envio) e o aviso
+// do envio que falhou.
+interface ModeTexts {
+  title: string;
+  submit: string;
+  submitting: string;
+  failed: string;
+}
+
+// A tela de publicar (US04, CA1, CA10 e CA11)...
+const PUBLISH_TEXTS: ModeTexts = {
+  title: 'Publicar uma rota fixa',
+  submit: 'Publicar rota',
+  submitting: 'Publicando…',
+  failed: 'Não foi possível publicar a rota. Tente de novo.',
+};
+
+// ... e a de editar (US11, CA5, CA6 e CA8).
+const EDIT_TEXTS: ModeTexts = {
+  title: 'Editar rota',
+  submit: 'Salvar alterações',
+  submitting: 'Salvando…',
+  failed: 'Não foi possível salvar as alterações. Tente de novo.',
+};
+
+// A mesma tela publica a rota nova (`/minhas-rotas/nova`) e edita a que já existe
+// (`/minhas-rotas/<id>/editar`): os campos e as regras deles são os mesmos (US11, "Editar a rota").
 @Component({
   selector: 'app-route-form',
   imports: [ReactiveFormsModule, FormField, WeekdayPicker, WeekdaysPipe],
@@ -77,6 +114,14 @@ const POSTAL_CODE_NOTICES: Record<'not-found' | 'failed', string> = {
   host: { class: 'mx-auto flex w-full max-w-md flex-col gap-6' },
 })
 export class RouteForm {
+  // A rota a editar, que o `fixedRouteResolver` busca antes de a tela abrir e o roteador entrega
+  // pelo nome da chave do `resolve` (`withComponentInputBinding()`, architecture.md §4). Sem ela, a
+  // tela é a de publicar (US11, CA5).
+  readonly route = input<FixedRoute>();
+
+  // Os textos do modo em que a tela abriu: editar, quando a rota chega, ou publicar.
+  protected readonly texts = computed(() => (this.route() ? EDIT_TEXTS : PUBLISH_TEXTS));
+
   protected readonly campuses = toSignal(inject(CampusesService).list(), { initialValue: [] });
 
   private readonly postalCodes = inject(PostalCodeService);
@@ -145,28 +190,30 @@ export class RouteForm {
     return lookup && lookup.status !== 'found' ? POSTAL_CODE_NOTICES[lookup.status] : undefined;
   });
 
-  // Cada toque em "Publicar rota" vira um envio; o resultado volta como signal (architecture.md
-  // §2.1). O `exhaustMap` não cancela um envio em andamento: cancelar não desfaz a rota já gravada.
-  private readonly submission = signal<NewFixedRoute | undefined>(undefined);
+  // Cada toque em "Publicar rota" ou em "Salvar alterações" vira um envio; o resultado volta como
+  // signal (architecture.md §2.1). O `exhaustMap` não cancela um envio em andamento: cancelar não
+  // desfaz a rota já gravada.
+  private readonly submission = signal<Submission | undefined>(undefined);
 
-  // Todo envio começa sem resultado, inclusive a nova tentativa depois de `failed` (CA11) ou de
-  // `conflict` (CA12): assim o `submitting` vale desde o toque, e o aviso anterior some.
-  protected readonly publication = toSignal(
+  // Todo envio começa sem resultado, inclusive a nova tentativa depois de `failed` (CA11; US11,
+  // CA8) ou de `conflict` (CA12; US11, CA7): assim o `submitting` vale desde o toque, e o aviso
+  // anterior some.
+  protected readonly submissionResult = toSignal(
     toObservable(this.submission).pipe(
-      filter((route) => route !== undefined),
-      exhaustMap((route) => this.fixedRoutes.publish(route).pipe(startWith(undefined))),
+      filter((submission) => submission !== undefined),
+      exhaustMap((submission) => this.send(submission).pipe(startWith(undefined))),
     ),
   );
 
-  // Do toque até a tela da rota abrir, o botão mostra "Publicando…" e fica bloqueado (CA10). A rota
-  // publicada continua bloqueando: a navegação até a tela dela ainda está em andamento, e um toque
-  // nesse meio-tempo gravaria uma segunda rota. A falha e o conflito liberam o botão para a nova
-  // tentativa (CA11 e CA12).
+  // Do toque até a tela seguinte abrir, o botão mostra "Publicando…" ou "Salvando…" e fica
+  // bloqueado (CA10; US11, CA6). A rota publicada ou salva continua bloqueando: a navegação até a
+  // tela seguinte ainda está em andamento, e um toque nesse meio-tempo gravaria de novo. A falha e
+  // o conflito liberam o botão para a nova tentativa.
   protected readonly submitting = computed(() => {
-    const publication = this.publication();
+    const result = this.submissionResult();
     return (
       this.submission() !== undefined &&
-      (publication === undefined || publication.status === 'published')
+      (result === undefined || result.status === 'published' || result.status === 'saved')
     );
   });
 
@@ -183,18 +230,51 @@ export class RouteForm {
       }
     });
 
-    // Gravada a rota, a tela dela abre com o aviso "Rota publicada" (CA9). O `publicada` da URL é o
-    // que diferencia quem chega pelo envio de quem abre o endereço da rota direto.
+    // A tela de editar abre com os dados da rota que o resolver buscou, e com o CEP em branco: ele
+    // só ajuda a achar o bairro e não é gravado (US11, CA5). O `reset` também tira as marcas de
+    // campo tocado, para a rota que chega depois de outra (dois endereços de editar seguidos) não
+    // herdar os avisos da anterior.
     effect(() => {
-      const publication = this.publication();
-      if (publication?.status === 'published') {
-        this.router.navigate(['/rotas', publication.route.id], { queryParams: { publicada: 1 } });
+      const route = this.route();
+      if (route) {
+        this.form.reset({
+          campusId: route.campusId,
+          direction: route.direction,
+          postalCode: '',
+          neighborhood: route.neighborhood,
+          meetingPoint: route.meetingPoint,
+          weekdays: route.weekdays,
+          departureTime: route.departureTime,
+          seats: route.seats,
+        });
+      }
+    });
+
+    // Gravada a rota nova, a tela dela abre com o aviso "Rota publicada" (CA9). Salva a edição, a
+    // pessoa volta para "Minhas rotas", com o aviso "Alterações salvas" (US11, CA6). O `publicada` e
+    // o `aviso` da URL são o que diferencia quem chega pelo envio de quem abre o endereço direto.
+    effect(() => {
+      const result = this.submissionResult();
+      if (result?.status === 'published') {
+        this.router.navigate(['/rotas', result.route.id], { queryParams: { publicada: 1 } });
+      } else if (result?.status === 'saved') {
+        this.router.navigate(['/minhas-rotas'], { queryParams: { aviso: 'rota-salva' } });
       }
     });
   }
 
-  // O que vai para o envio são os campos da rota, com a pessoa da sessão como motorista. O CEP fica
-  // de fora: ele só ajuda a achar o bairro e não é gravado (CA8).
+  // A publicação da rota nova ou a gravação da rota editada: nos dois casos, quem fala com o
+  // servidor é o Service, que devolve a falha e o conflito como resultado.
+  private send(submission: Submission): Observable<FixedRoutePublication | FixedRouteUpdate> {
+    return submission.action === 'update'
+      ? this.fixedRoutes.update(submission.route)
+      : this.fixedRoutes.publish(submission.route);
+  }
+
+  // O que vai para o envio são os campos da rota. O CEP fica de fora: ele só ajuda a achar o bairro
+  // e não é gravado (CA8). Na publicação, o motorista é a pessoa da sessão. Na edição, os campos
+  // entram por cima da rota que o resolver buscou, e o resto dela volta como veio: o id, o
+  // motorista, o rateio, o estado, o encerramento e a criação (US11, CA6).
   // TODO #3: sem veículo cadastrado, a tela passa a convidar a cadastrá-lo em vez de mostrar o
   // formulário (RN02, US03, architecture.md §4); até lá, nada confere o veículo antes de publicar.
   protected submit(): void {
@@ -202,12 +282,11 @@ export class RouteForm {
       this.form.getRawValue();
     const driverId = this.auth.currentUserId();
     // O botão só liga com o formulário válido, e a regra das vagas já recusou o campo vazio (CA7).
-    // Sem ninguém na sessão, a rota não é gravada sem dono.
+    // Sem ninguém na sessão, a rota não é gravada sem dono, nem a edição é enviada.
     if (seats === null || driverId === null) {
       return;
     }
-    this.submission.set({
-      driverId,
+    const fields = {
       campusId,
       direction,
       neighborhood,
@@ -215,7 +294,13 @@ export class RouteForm {
       weekdays,
       departureTime,
       seats,
-    });
+    };
+    const route = this.route();
+    this.submission.set(
+      route
+        ? { action: 'update', route: { ...route, ...fields } }
+        : { action: 'publish', route: { driverId, ...fields } },
+    );
   }
 
   // O aviso do campo só aparece depois que a pessoa sai dele, e um erro por vez.

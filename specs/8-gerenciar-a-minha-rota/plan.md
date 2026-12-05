@@ -463,7 +463,7 @@ depois da troca da Tarefa 1.
     - os testes antigos das telas continuam passando (a faixa está fora do `<main>`);
     - `npm test` e `npm run lint` passam.
 
-- [ ] **Tarefa 4 — Editar a rota (PUT), com o resolver ligado** _(Matheus)_
+- [x] **Tarefa 4 — Editar a rota (PUT), com o resolver ligado** _(Matheus)_
   - Depende de: Tarefa 1 e Tarefa 2 já na branch.
   - Cobre: CA5, CA6, CA7, CA8, CA12, CA13.
   - Da triagem da Tarefa 1 (`reviews/tarefa-01-decisoes-r1.md`), antes de tudo:
@@ -507,6 +507,16 @@ depois da troca da Tarefa 1.
 - [ ] **Tarefa 5 — Encerrar (PATCH) e excluir (DELETE) a rota** _(Matheus)_
   - Depende de: Tarefa 4.
   - Cobre: CA9, CA10, CA11.
+  - Da triagem da Tarefa 4 (`reviews/tarefa-04-decisoes-r1.md`), antes de tudo:
+    - o `input()` `route` do `route-form.ts` ganha um `transform` que só deixa passar objeto,
+      com um teste: `/minhas-rotas/nova?route=x` continua abrindo a tela de publicar, em
+      branco;
+    - cada link "Editar" de "Minhas rotas" ganha um texto escondido (`sr-only`) que diz de qual
+      rota ele é, com um teste; "Editar" continua no começo do nome do link;
+    - a regra de tirar os espaços das pontas do bairro e do ponto de encontro passa para
+      dentro do `toNewFixedRouteRow`, e sai do `publish` e do `update`;
+    - o comentário do `route-form.ts` que fala em "dois endereços de editar seguidos" passa a
+      dizer só o que a tela garante.
   - Teste primeiro: em `fixed-routes.service.spec.ts`, o `close` manda o `PATCH` para
     `id=eq.<id>&status=eq.active` com `status` e `closed_at`, e o `remove` manda o `DELETE`
     para `id=eq.<id>`, os dois com o `Prefer`; a resposta `[]` vira `not-found`, e a falha,

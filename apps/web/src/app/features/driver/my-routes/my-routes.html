@@ -1,3 +1,10 @@
+<!-- O aviso fala do que a pessoa fez na tela de editar, que já deu certo: não depende da busca das
+rotas (US11, CA6). -->
+@let savedNotice = notice();
+@if (savedNotice) {
+  <app-banner>{{ savedNotice }}</app-banner>
+}
+
 <h1 class="text-title-1">Minhas rotas</h1>
 
 @let lookup = routesLookup();
@@ -18,12 +25,19 @@
   <ul class="flex flex-col gap-3">
     <!-- O id é a identidade estável de cada rota (ID7); a ordem é a que o servidor devolve. -->
     @for (entry of lookup.routes; track entry.route.id) {
-      <li>
+      <!-- O cartão abre a tela da rota (CA16); o "Editar", ao lado dele, a de editar (US11, CA5). -->
+      <li class="flex items-stretch gap-2">
         <app-route-card
+          class="min-w-0 flex-1"
           [route]="entry.route"
           [campus]="entry.campus"
           (routeSelect)="openRoute($event)"
         />
+        <a
+          class="btn h-auto border-2 border-base-content bg-base-100 text-button hover:bg-base-200 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          [routerLink]="['/minhas-rotas', entry.route.id, 'editar']"
+          >Editar</a
+        >
       </li>
     }
   </ul>

@@ -1,4 +1,5 @@
 import { HttpRequest } from '@angular/common/http';
+import { HttpTestingController, TestRequest } from '@angular/common/http/testing';
 import { environment } from '../../../../environments/environment';
 import { FixedRouteDirection, FixedRouteStatus } from '../../models/fixed-route';
 
@@ -12,7 +13,9 @@ export const FIXED_ROUTES_URL = `${environment.apiUrl}/fixed_routes`;
 export const CAMPUSES_URL = `${environment.apiUrl}/campuses`;
 
 // Uma rota como o servidor a devolve: a linha da tabela `fixed_routes`, com as colunas em
-// snake_case (architecture.md §5.1).
+// snake_case (architecture.md §5.1). As 13 colunas estão escritas de novo aqui de propósito, e não
+// importadas do `fixed-routes.service.ts`: o teste faz o papel do servidor, e uma coluna com o nome
+// errado no Service passaria sem ninguém ver se o teste usasse o formato dele.
 export interface FixedRouteRow {
   id: string;
   driver_id: string;
@@ -76,7 +79,38 @@ export function isFixedRoutesSearch(request: HttpRequest<unknown>): boolean {
   return request.method === 'GET' && request.url === FIXED_ROUTES_URL;
 }
 
+// A gravação de uma rota editada: o `PUT` na linha do id (`id=eq.<id>`).
+export function isRouteUpdateOf(id: string): (request: HttpRequest<unknown>) => boolean {
+  return (request) =>
+    request.method === 'PUT' &&
+    request.url === FIXED_ROUTES_URL &&
+    request.params.get('id') === `eq.${id}`;
+}
+
 // A busca dos câmpus.
 export function isCampusesList(request: HttpRequest<unknown>): boolean {
   return request.method === 'GET' && request.url === CAMPUSES_URL;
+}
+
+// Espera uma requisição sair e a entrega ao teste, para ele responder. É para a requisição que
+// segura uma navegação, como a do resolver da tela de editar: ali o teste não pode esperar o app
+// parar (`whenStable`), porque o app só para quando a navegação termina, e ela espera esta
+// resposta. O `setTimeout` só dá a vez ao app, até a requisição sair; se ela não sair, o
+// `expectOne` acusa a falta. Duas requisições iguais de uma vez também são erro: o teste
+// responderia a uma, e a outra sumiria sem ninguém ver.
+export async function whenRequested(
+  httpTesting: HttpTestingController,
+  match: (request: HttpRequest<unknown>) => boolean,
+): Promise<TestRequest> {
+  for (let turn = 0; turn < 20; turn += 1) {
+    const requests = httpTesting.match(match);
+    if (requests.length > 1) {
+      throw new Error(`Esperava uma requisição só, e saíram ${requests.length}.`);
+    }
+    if (requests.length === 1) {
+      return requests[0];
+    }
+    await new Promise((resolve) => setTimeout(resolve));
+  }
+  return httpTesting.expectOne(match);
 }

@@ -1,4 +1,7 @@
-<h1 class="text-title-1">Publicar uma rota fixa</h1>
+<!-- O título, o botão e o aviso do envio que falhou mudam com o modo da tela: publicar a rota nova
+ou editar a que já existe (US11, CA5). -->
+@let text = texts();
+<h1 class="text-title-1">{{ text.title }}</h1>
 
 <form class="flex flex-col gap-3" [formGroup]="form" (ngSubmit)="submit()">
   @let campusError = errorOf('campusId');
@@ -166,12 +169,13 @@
     }
   </app-form-field>
 
-  <!-- Os campos continuam como a pessoa os deixou, para ela tocar de novo (CA11) ou decidir qual
-  rota manter: o aviso do conflito traz os dados da rota que coincide com a nova (CA12). -->
-  @let result = publication();
+  <!-- Os campos continuam como a pessoa os deixou, para ela tocar de novo (CA11; US11, CA8) ou
+  decidir qual rota manter: o aviso do conflito traz os dados da outra rota, a que coincide com
+  esta (CA12; US11, CA7). -->
+  @let result = submissionResult();
   @if (result?.status === 'failed') {
     <p role="alert" class="rounded-md border border-error bg-danger-soft p-4 text-body text-error">
-      Não foi possível publicar a rota. Tente de novo.
+      {{ text.failed }}
     </p>
   } @else if (result?.status === 'conflict') {
     @let conflict = result.route;
@@ -188,9 +192,9 @@
   >
     @if (submitting()) {
       <span class="loading loading-spinner" aria-hidden="true"></span>
-      Publicando…
+      {{ text.submitting }}
     } @else {
-      Publicar rota
+      {{ text.submit }}
     }
   </button>
 </form>
