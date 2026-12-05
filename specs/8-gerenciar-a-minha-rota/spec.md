@@ -1,6 +1,6 @@
 ---
 issue: 8
-status: rascunho
+status: aprovada
 ---
 
 # US11 — Gerenciar a minha rota
