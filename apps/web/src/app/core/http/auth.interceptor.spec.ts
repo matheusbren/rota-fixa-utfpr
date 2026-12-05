@@ -45,8 +45,12 @@ describe('authInterceptor', () => {
     ]);
   }
 
-  // Nenhuma requisição pode sobrar sem ter sido conferida pelo teste.
-  afterEach(() => httpTesting.verify());
+  // Nenhuma requisição pode sobrar sem ter sido conferida pelo teste. E o navegador volta a dizer
+  // que há conexão.
+  afterEach(() => {
+    httpTesting.verify();
+    window.dispatchEvent(new Event('online'));
+  });
 
   // Deixa correr tudo o que já estava na fila, para conferir o que ainda não aconteceu.
   function settle(): Promise<void> {
@@ -129,6 +133,27 @@ describe('authInterceptor', () => {
     request.flush([]);
     expect(request.request.headers.get('apikey')).toBe(API_KEY);
     expect(request.request.headers.get('Authorization')).toBe('Bearer token-da-ana');
+  });
+
+  // US20, CA9: quem já entrou abre o app sem internet com o token vencido. O SDK insiste em renovar
+  // o token por cerca de 25 s antes de anunciar a sessão, e a requisição não fica parada esse tempo
+  // todo: quando um pedido do SDK não sai com o navegador sem conexão, ela sai como a de quem não
+  // entrou. A queda da conexão é o evento da janela; nenhum teste derruba a rede de verdade.
+  it('sem internet e com a sessão guardada sem ser lida, a requisição sai só com a chave do projeto, sem o token, em vez de ficar parada', async () => {
+    setUp({ session: fakeSession('conta-da-ana', 'token-da-ana'), delayInitialSession: true });
+
+    http.get(FIXED_ROUTES_URL).subscribe();
+    await settle();
+    httpTesting.expectNone(FIXED_ROUTES_URL);
+
+    window.dispatchEvent(new Event('offline'));
+    supabase.failNetwork();
+    await settle();
+
+    const request = httpTesting.expectOne(FIXED_ROUTES_URL);
+    request.flush([]);
+    expect(request.request.headers.get('apikey')).toBe(API_KEY);
+    expect(request.request.headers.get('Authorization')).toBeNull();
   });
 
   // US11, CA2: o token vai como a sessão está na hora de cada requisição. O SDK renova o token antes

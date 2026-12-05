@@ -1904,4 +1904,220 @@ describe('RouteForm', () => {
       httpTesting.expectNone(isWrite);
     });
   });
+
+  // US20, CA5 e CA7: sem internet, os botões que precisam do servidor ficam desligados, cada um com
+  // a frase que diz por quê, e o que foi digitado continua nos campos. Quando a conexão volta, eles
+  // voltam ao estado que teriam com internet.
+  describe('sem internet', () => {
+    // A frase embaixo de cada botão desligado pela falta de conexão (US20, CA4).
+    const OFFLINE_HINT = 'Sem internet: este botão volta quando a conexão voltar.';
+
+    // A queda e a volta da conexão, como o navegador as avisa.
+    async function networkEvent(type: 'offline' | 'online'): Promise<void> {
+      window.dispatchEvent(new Event(type));
+      await harness.fixture.whenStable();
+    }
+
+    // O botão desligado pela falta de conexão, com a frase ligada a ele (`aria-describedby`).
+    function expectOffline(label: string): void {
+      const button = buttonNamed(label);
+      expect(button?.disabled, `botão "${label}" desligado`).toBe(true);
+      expect(button && descriptionsOf(button), `frase do botão "${label}"`).toEqual([OFFLINE_HINT]);
+    }
+
+    // O botão de volta como teria com internet, sem a frase entre as descrições dele. Outra
+    // descrição que o botão tenha por outro motivo pode continuar lá.
+    function expectOnline(label: string): void {
+      const button = buttonNamed(label);
+      expect(button?.disabled, `botão "${label}" ligado`).toBe(false);
+      expect(button && descriptionsOf(button), `sem frase em "${label}"`).not.toContain(
+        OFFLINE_HINT,
+      );
+    }
+
+    function expectNoOfflineHint(): void {
+      expect(paragraph(OFFLINE_HINT), 'frase de sem internet').toBeUndefined();
+    }
+
+    // CA5 (publicar) e CA7
+    it('desliga "Publicar rota" com a frase, sem mexer nos campos, e o religa quando a conexão volta', async () => {
+      await openFromMenu();
+      await fillInValidRoute();
+      const filledIn = formState();
+      expectOnline('Publicar rota');
+
+      await networkEvent('offline');
+
+      expectOffline('Publicar rota');
+      expect(formState()).toEqual(filledIn);
+
+      await networkEvent('online');
+
+      expectOnline('Publicar rota');
+      expectNoOfflineHint();
+      expect(formState()).toEqual(filledIn);
+    });
+
+    // CA7: o botão que estava desligado por outro motivo continua desligado por ele.
+    it('mantém "Publicar rota" desligado pelo formulário inválido quando a conexão volta', async () => {
+      await openFromMenu();
+      await fillInValidRouteExcept('Vagas');
+
+      await networkEvent('offline');
+      expectOffline('Publicar rota');
+
+      await networkEvent('online');
+
+      const submit = submitButton();
+      expect(submit?.disabled, 'botão "Publicar rota" desligado').toBe(true);
+      expect(submit && descriptionsOf(submit)).not.toContain(OFFLINE_HINT);
+      expectNoOfflineHint();
+    });
+
+    // CA5 (editar) e CA7: cada botão tem a própria frase, com um id só dela.
+    it('desliga "Salvar alterações", "Encerrar rota" e "Excluir rota", cada um com a frase, sem mexer nos campos, e os religa quando a conexão volta', async () => {
+      await openEdit();
+      await fillIn('Vagas', '2');
+      const changed = formState();
+      const labels = ['Salvar alterações', ...ACTION_TRIGGERS];
+
+      await networkEvent('offline');
+
+      labels.forEach(expectOffline);
+      const hintIds = labels.map((label) => buttonNamed(label)?.getAttribute('aria-describedby'));
+      expect(new Set(hintIds).size, 'um id de frase por botão').toBe(labels.length);
+      expect(formState()).toEqual(changed);
+
+      await networkEvent('online');
+
+      labels.forEach(expectOnline);
+      expectNoOfflineHint();
+      expect(formState()).toEqual(changed);
+    });
+
+    // CA5: com a pergunta aberta, só o botão de confirmar precisa do servidor. "Manter a rota" fica
+    // ligado: a pessoa pode fechar a pergunta, e nada é enviado.
+    it.each(ROUTE_ACTIONS)(
+      'desliga "$confirm" com a frase, deixa "Manter a rota" ligado e o religa quando a conexão volta',
+      async (action) => {
+        await openEdit();
+        await tap(buttonNamed(action.trigger));
+
+        await networkEvent('offline');
+
+        expectOffline(action.confirm);
+        expect(buttonNamed(KEEP_ROUTE)?.disabled, `botão "${KEEP_ROUTE}" ligado`).toBe(false);
+        buttonNamed(action.confirm)?.click();
+        await harness.fixture.whenStable();
+        httpTesting.expectNone(isWrite);
+
+        await networkEvent('online');
+
+        expectOnline(action.confirm);
+        expectNoOfflineHint();
+      },
+    );
+
+    // CA5 e CA7: "Salvar alterações" já desligado porque a rota não foi achada (US11, CA11) aponta
+    // para o aviso e, sem internet, também para a frase. A conexão volta, e ele continua desligado
+    // pelo aviso.
+    it('junta a frase ao aviso da rota que não foi achada em "Salvar alterações"', async () => {
+      const [action] = ROUTE_ACTIONS;
+      await openEdit();
+      await tap(buttonNamed(action.trigger));
+      await tap(buttonNamed(action.confirm));
+      httpTesting.expectOne(action.isRequest).flush([]);
+      await harness.fixture.whenStable();
+
+      await networkEvent('offline');
+
+      const save = saveButton();
+      expect(save?.disabled, 'botão "Salvar alterações" desligado').toBe(true);
+      expect(save && descriptionsOf(save)).toEqual([ROUTE_GONE, OFFLINE_HINT]);
+
+      await networkEvent('online');
+
+      expect(save?.disabled, 'botão "Salvar alterações" desligado').toBe(true);
+      expect(save && descriptionsOf(save)).toEqual([ROUTE_GONE]);
+    });
+
+    // CA7: o outro motivo é o envio em andamento. O pedido já saiu e ainda não teve resposta quando
+    // a conexão cai e volta. O botão continua desligado, com o texto de espera e já sem a frase, e
+    // o novo toque não envia outra vez.
+    it('mantém "Publicando…" desligado pela gravação em andamento quando a conexão volta, sem gravar duas vezes', async () => {
+      await openFromMenu();
+      await fillInValidRoute();
+      // O botão é guardado antes do toque, porque o rótulo dele muda durante a gravação.
+      const button = submitButton();
+      await tap(button);
+      await answerActiveRoutes([]);
+      httpTesting.expectOne({ method: 'POST', url: FIXED_ROUTES_URL });
+
+      await networkEvent('offline');
+      expectOffline('Publicando…');
+
+      await networkEvent('online');
+
+      expect(button?.disabled, 'botão bloqueado').toBe(true);
+      expect(button?.textContent?.trim()).toBe('Publicando…');
+      expect(button && descriptionsOf(button), 'sem a frase').toEqual([]);
+      expectNoOfflineHint();
+      await tap(button);
+      httpTesting.expectNone(isWrite);
+    });
+
+    // CA7: enquanto a edição é gravada, "Encerrar rota" e "Excluir rota" também esperam (uma
+    // gravação de cada vez), e a volta da conexão não religa nenhum dos três antes da resposta.
+    it('mantém "Salvando…", "Encerrar rota" e "Excluir rota" desligados pela gravação em andamento quando a conexão volta, sem gravar duas vezes', async () => {
+      await openEdit();
+      await fillIn('Vagas', '2');
+      // O botão é guardado antes do toque, porque o rótulo dele muda durante a gravação.
+      const button = saveButton();
+      await tap(button);
+      await answerActiveRoutes([ROUTE_TO_EDIT]);
+      httpTesting.expectOne(isEditedRouteUpdate);
+
+      await networkEvent('offline');
+      ['Salvando…', ...ACTION_TRIGGERS].forEach(expectOffline);
+
+      await networkEvent('online');
+
+      expect(button?.disabled, 'botão bloqueado').toBe(true);
+      expect(button?.textContent?.trim()).toBe('Salvando…');
+      expect(button && descriptionsOf(button), 'sem a frase').toEqual([]);
+      for (const trigger of ACTION_TRIGGERS) {
+        const blocked = buttonNamed(trigger);
+        expect(blocked?.disabled, `botão "${trigger}" bloqueado`).toBe(true);
+        expect(blocked && descriptionsOf(blocked), `sem a frase em "${trigger}"`).toEqual([]);
+      }
+      expectNoOfflineHint();
+      await tap(button);
+      httpTesting.expectNone(isWrite);
+    });
+
+    // CA7: o mesmo com a pergunta aberta e a confirmação já enviada.
+    it.each(ROUTE_ACTIONS)(
+      'mantém "$confirming" desligado pelo envio em andamento quando a conexão volta, sem enviar duas vezes',
+      async (action) => {
+        await openEdit();
+        await tap(buttonNamed(action.trigger));
+        // O botão é guardado antes do toque, porque o rótulo dele muda durante o envio.
+        const button = buttonNamed(action.confirm);
+        await tap(button);
+        httpTesting.expectOne(action.isRequest);
+
+        await networkEvent('offline');
+        expectOffline(action.confirming);
+
+        await networkEvent('online');
+
+        expect(button?.disabled, 'botão bloqueado').toBe(true);
+        expect(button?.textContent?.trim()).toBe(action.confirming);
+        expect(button && descriptionsOf(button), 'sem a frase').toEqual([]);
+        expectNoOfflineHint();
+        await tap(button);
+        httpTesting.expectNone(isWrite);
+      },
+    );
+  });
 });

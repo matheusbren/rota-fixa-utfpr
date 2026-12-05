@@ -62,6 +62,8 @@ export class FakeSupabase implements SupabaseAuth {
   private initialSessionRead: boolean;
   private readonly listeners = new Set<AuthListener>();
   private readonly waitingInitialSession = new Set<AuthListener>();
+  // Quem pediu para saber do pedido do SDK que não sai (`onNetworkFailure`).
+  private readonly networkFailureListeners = new Set<() => void>();
   // A resposta das entradas, escolhida pelo teste com `answerSignIn`. Sem ela, a resposta não
   // chega, como numa conexão que não responde.
   private signInAnswer: FakeSignInAnswer | undefined;
@@ -162,6 +164,19 @@ export class FakeSupabase implements SupabaseAuth {
       return { data: { user: null, session: null }, error: null };
     },
   };
+
+  onNetworkFailure(listener: () => void): void {
+    this.networkFailureListeners.add(listener);
+  }
+
+  // Um pedido do SDK ao Supabase não saiu: quem se inscreveu no `onNetworkFailure` fica sabendo. O
+  // SDK de verdade avisa assim a cada tentativa de renovar o token vencido que não sai, e só
+  // anuncia a sessão (`emitInitialSession`) depois de desistir.
+  failNetwork(): void {
+    for (const listener of this.networkFailureListeners) {
+      listener();
+    }
+  }
 
   // Escolhe como as próximas entradas respondem.
   answerSignIn(answer: FakeSignInAnswer): void {

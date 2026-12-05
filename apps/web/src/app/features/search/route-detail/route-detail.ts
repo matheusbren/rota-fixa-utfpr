@@ -17,8 +17,10 @@ import {
   Router,
 } from '@angular/router';
 import { filter } from 'rxjs';
+import { ConnectivityService } from '../../../core/http/connectivity.service';
 import { WeekdaysPipe } from '../../../shared/pipes/weekdays.pipe';
 import { Banner } from '../../../shared/ui/banner/banner';
+import { OFFLINE_ACTION_HINT } from '../../../shared/ui/offline-banner/offline-banner';
 import { SegmentedControl } from '../../../shared/ui/segmented-control/segmented-control';
 import type { SegmentedOption } from '../../../shared/ui/segmented-control/segmented-control';
 import type { RouteDetailLookup } from './route-detail.resolver';
@@ -78,6 +80,12 @@ export class RouteDetail {
     source: this.settledNavigation,
     computation: () => false,
   });
+
+  // Sem internet, "Tentar de novo" fica desligado, com a frase que diz por quê, e volta sozinho com
+  // a conexão. A nova busca em andamento continua bloqueando o botão por conta própria (US20, CA6 e
+  // CA7).
+  protected readonly online = inject(ConnectivityService).online;
+  protected readonly offlineActionHint = OFFLINE_ACTION_HINT;
 
   // "1 vaga" no singular e "3 vagas" no plural (CA13).
   protected readonly seatsLabels = { '=1': '1 vaga', other: '# vagas' };

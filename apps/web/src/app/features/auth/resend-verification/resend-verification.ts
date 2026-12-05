@@ -2,6 +2,8 @@ import { Component, inject, input, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { exhaustMap, filter } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
+import { ConnectivityService } from '../../../core/http/connectivity.service';
+import { OFFLINE_ACTION_HINT } from '../../../shared/ui/offline-banner/offline-banner';
 
 // A caixa da conta pendente: o aviso, que a tela entrega por projeção, o botão "Reenviar e-mail de
 // verificação" e o resultado do reenvio (US02, CA3). Ela tem os próprios pedidos: a tela que a usa
@@ -32,6 +34,12 @@ export class ResendVerification {
       exhaustMap(() => this.auth.resendVerification(this.email())),
     ),
   );
+
+  // Sem internet, o reenvio fica desligado, com a frase que diz por quê, e volta sozinho com a
+  // conexão (US20, CA4 e CA7). A frase tem um `id` só dela: a caixa aparece dentro da tela de
+  // entrar, que tem a sua.
+  protected readonly online = inject(ConnectivityService).online;
+  protected readonly offlineActionHint = OFFLINE_ACTION_HINT;
 
   protected resend(): void {
     this.requests.update((count) => count + 1);

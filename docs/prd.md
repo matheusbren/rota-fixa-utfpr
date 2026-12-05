@@ -1,7 +1,7 @@
 # 📄 Product Requirements Document (PRD)
 
 **Projeto:** Rota Fixa UTFPR
-**Versão:** 1.6.0
+**Versão:** 1.8.0
 **Última atualização:** 05/12/2026
 
 > 🤖 **Este documento é a fonte da verdade sobre o QUE o produto faz.** Regra de
@@ -533,6 +533,30 @@ basta.
 
 ---
 
+### US20 — Saber quando estou sem internet · `Should Have` · `S` · Status: `Live`
+
+**Como** pessoa que usa o app no celular, **eu quero** saber na hora que fiquei
+sem internet **para que** eu não perca o que digitei tentando uma ação que não
+vai chegar ao servidor.
+
+**Critérios de aceite:**
+
+- [ ] **Dado** que estou com o app aberto, **quando** a internet cai, **então**
+      vejo, em qualquer tela, um aviso de que estou sem internet e de que o que
+      depende do servidor fica desligado até a conexão voltar.
+- [ ] **Dado** que estou sem internet, **quando** olho um botão que precisa do
+      servidor (entrar, criar conta, publicar, salvar, encerrar, excluir),
+      **então** ele está desligado, uma frase diz que ele precisa de conexão, e
+      o que eu já digitei continua no formulário.
+- [ ] **Dado** que a internet volta, **quando** olho a tela, **então** o aviso
+      some e os botões voltam, sem eu precisar recarregar.
+- [ ] **Dado** que instalei o app no celular, **quando** abro sem internet,
+      **então** ele abre com o aviso, e não uma tela em branco.
+
+**Regras relacionadas:** nenhuma. A agenda guardada no aparelho continua na US17.
+
+---
+
 ## 🛡️ 5. Regras de Negócio (Constraints)
 
 | ID   | Regra                                                                                                                                                                        |
@@ -627,6 +651,8 @@ basta.
 | 26/11/2026 | 1.4.0  | US04 entregue (`Live`, spec #4): as viagens das quatro semanas aparecem na tela da rota; na busca, a rota entra com a US05. |
 | 03/12/2026 | 1.5.0  | US02 entregue (`Live`, spec #2): quem entra chega em "Minhas rotas" até a agenda existir (US08); com o Supabase Auth, o cadastro repetido de conta pendente recebe a mensagem de verificação, e o reenvio fica na tela de entrada. |
 | 05/12/2026 | 1.6.0  | US11 entregue (`Live`, spec #8): editar, encerrar e excluir a rota; o rateio entra com a US16, e as recusas por vaga ocupada e os avisos a quem assina, com a US07. |
+| 05/12/2026 | 1.7.0  | Nova história US20 (Atividade 16, ID3): o aviso de sem internet; a agenda no aparelho continua na US17. |
+| 05/12/2026 | 1.8.0  | US20 entregue (`Live`, spec #48): o aviso, os botões desligados com a frase e o app que abre sem internet pelo service worker, conferido no build de produção; a conferência no celular entra pela Issue #55. |
 
 ---
 

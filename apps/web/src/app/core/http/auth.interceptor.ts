@@ -15,14 +15,18 @@ import { isApiRequest } from './is-api-request';
 // que entrou (o papel `authenticated` do banco), e as regras por linha (RLS) valem para ela; só
 // com a chave, quem pede é o visitante (`anon`).
 // A requisição espera a sessão guardada no navegador ser lida: logo que o app abre, ela ainda não
-// foi, e a requisição sairia sem o token de quem já tinha entrado (US02, CA7). O token é lido na
-// hora de cada requisição, então vai o renovado (`TOKEN_REFRESHED`) e, depois de "Sair", nenhum.
+// foi, e a requisição sairia sem o token de quem já tinha entrado (US02, CA7). A espera é a mesma
+// dos guards (`whenSessionSettled`), e termina também quando um pedido do SDK não sai com o
+// navegador sem conexão: o SDK insiste em renovar o token vencido por cerca de 25 s, e a
+// requisição não fica parada esse tempo todo. Ela sai só com o `apikey`, como a de quem não
+// entrou, e falha pela falta de rede (US20, CA9). O token é lido na hora de cada requisição, então
+// vai o renovado (`TOKEN_REFRESHED`) e, depois de "Sair", nenhum.
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
   const auth = inject(AuthService);
   if (!isApiRequest(request.url)) {
     return next(request);
   }
-  return from(auth.whenReady()).pipe(
+  return from(auth.whenSessionSettled()).pipe(
     switchMap(() => {
       const token = auth.accessToken();
       const headers: Record<string, string> = { apikey: environment.supabasePublishableKey };

@@ -5,6 +5,7 @@ import {
   fakeAuthError,
   fakeNetworkError,
 } from '../../../core/auth/testing/fake-supabase';
+import { OFFLINE_ACTION_HINT } from '../../../shared/ui/offline-banner/offline-banner';
 import { ResendVerification } from './resend-verification';
 
 describe('ResendVerification', () => {
@@ -98,5 +99,42 @@ describe('ResendVerification', () => {
     expect(resend).toHaveBeenCalledTimes(1);
     expect(page.textContent).not.toContain('E-mail reenviado');
     expect(alertText()).toBeUndefined();
+  });
+
+  // US20: sem internet, os botões que precisam do servidor ficam desligados e dizem por quê.
+  describe('sem internet', () => {
+    // A queda e a volta da conexão, como o navegador as avisa. Nenhum teste derruba a rede de
+    // verdade.
+    async function networkEvent(type: 'offline' | 'online'): Promise<void> {
+      window.dispatchEvent(new Event(type));
+      await fixture.whenStable();
+    }
+
+    // O texto que o botão anuncia como descrição (aria-describedby): é a frase ligada a ele.
+    function descriptionOf(element: HTMLElement | undefined): string {
+      const ids = element?.getAttribute('aria-describedby')?.split(' ') ?? [];
+      return ids
+        .map((id) => page.querySelector(`[id="${id}"]`)?.textContent?.trim() ?? '')
+        .join(' ');
+    }
+
+    // CA4 e CA7. A caixa não tem campos: o que ela prova é o botão e a frase.
+    it('desliga o reenvio com a frase ligada por aria-describedby e religa quando a conexão volta', async () => {
+      const resendButton = button('Reenviar e-mail de verificação');
+      expect(resendButton?.disabled).toBe(false);
+
+      await networkEvent('offline');
+
+      expect(resendButton?.disabled).toBe(true);
+      expect(descriptionOf(resendButton)).toBe(OFFLINE_ACTION_HINT);
+      await tap(resendButton);
+      expect(resend).not.toHaveBeenCalled();
+
+      await networkEvent('online');
+
+      expect(resendButton?.disabled).toBe(false);
+      expect(resendButton?.getAttribute('aria-describedby')).toBeNull();
+      expect(page.textContent).not.toContain(OFFLINE_ACTION_HINT);
+    });
   });
 });

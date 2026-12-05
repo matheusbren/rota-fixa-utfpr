@@ -39,7 +39,8 @@
   <button
     type="submit"
     class="btn btn-primary mt-3 w-full text-button focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:bg-disabled disabled:text-text-disabled"
-    [disabled]="form.invalid || submitting()"
+    [disabled]="form.invalid || submitting() || !online()"
+    [attr.aria-describedby]="online() ? null : 'sign-in-offline-hint'"
   >
     @if (submitting()) {
       <span class="loading loading-spinner" aria-hidden="true"></span>
@@ -48,4 +49,7 @@
       Entrar
     }
   </button>
+  @if (!online()) {
+    <p id="sign-in-offline-hint" class="text-caption text-text-muted">{{ offlineActionHint }}</p>
+  }
 </form>

@@ -124,6 +124,43 @@ describe('errorInterceptor', () => {
     },
   );
 
+  // US20, CA8: no build de produção, o service worker do Angular responde 504 no lugar do pedido
+  // que não saiu por falta de rede, e o app não vê a falha sem resposta (status 0). Sem conexão,
+  // esse 504 é a mesma causa do aviso de sem internet, que a casca já esconde atrás dele: fica um
+  // aviso só. Com conexão, o 504 é do servidor, como sempre foi. A queda da conexão é o evento da
+  // janela; nenhum teste derruba a rede de verdade.
+  describe('a resposta 504, que o service worker dá ao pedido que não saiu', () => {
+    // O navegador volta a dizer que há conexão no fim de cada teste.
+    afterEach(() => window.dispatchEvent(new Event('online')));
+
+    it('sem conexão, acende a faixa com o problema offline', async () => {
+      setUp();
+      window.dispatchEvent(new Event('offline'));
+
+      await request(FIXED_ROUTES_URL, failWith(504, 'Gateway Timeout'));
+
+      expect(apiStatus.problem()).toBe('offline');
+    });
+
+    it('com conexão, acende a faixa com o problema server', async () => {
+      setUp();
+
+      await request(FIXED_ROUTES_URL, failWith(504, 'Gateway Timeout'));
+
+      expect(apiStatus.problem()).toBe('server');
+    });
+
+    // CA8: "as outras mensagens da faixa de erro continuam como estão". Só o 504 muda de causa.
+    it('sem conexão, a resposta 500 continua acendendo a faixa com o problema server', async () => {
+      setUp();
+      window.dispatchEvent(new Event('offline'));
+
+      await request(FIXED_ROUTES_URL, failWith(500, 'Internal Server Error'));
+
+      expect(apiStatus.problem()).toBe('server');
+    });
+  });
+
   // CA16: o token inválido ou vencido encerra a sessão. Quem leva a pessoa para `/entrar` é a
   // casca, que reage ao fim da sessão (architecture.md §4).
   it('o 401 também encerra a sessão de quem entrou', async () => {

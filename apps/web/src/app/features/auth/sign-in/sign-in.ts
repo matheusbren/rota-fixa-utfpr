@@ -5,7 +5,9 @@ import { Router } from '@angular/router';
 import { exhaustMap, filter, startWith } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { safeReturnUrl } from '../../../core/auth/safe-return-url';
+import { ConnectivityService } from '../../../core/http/connectivity.service';
 import { FormField } from '../../../shared/ui/form-field/form-field';
+import { OFFLINE_ACTION_HINT } from '../../../shared/ui/offline-banner/offline-banner';
 import { ResendVerification } from '../resend-verification/resend-verification';
 
 interface Credentials {
@@ -64,6 +66,11 @@ export class SignIn {
   protected readonly unverifiedEmail = computed(() =>
     this.result() === 'unverified' ? this.submission()?.email : undefined,
   );
+
+  // Sem internet, "Entrar" fica desligado, com a frase que diz por quê, e volta sozinho com a
+  // conexão (US20, CA4 e CA7). Os campos não mudam.
+  protected readonly online = inject(ConnectivityService).online;
+  protected readonly offlineActionHint = OFFLINE_ACTION_HINT;
 
   constructor() {
     // Quem entra chega na tela que tinha pedido (CA9), se ela for do próprio app (CA10).

@@ -460,6 +460,108 @@ describe('RouteDetail', () => {
     expect(details()).toEqual(ROUTE_DETAILS);
   });
 
+  // US20, CA6 e CA7: sem internet, o "Tentar de novo" da rota que não carregou fica desligado, com
+  // a frase que diz por quê. Quando a conexão volta, ele volta ao estado que teria com internet.
+  describe('sem internet', () => {
+    // A frase embaixo do botão desligado pela falta de conexão (US20, CA4).
+    const OFFLINE_HINT = 'Sem internet: este botão volta quando a conexão voltar.';
+
+    const failToLoad = () =>
+      answerRoute(ROUTE_ID, (request) => request.error(new ProgressEvent('error')));
+
+    // A queda e a volta da conexão, como o navegador as avisa. Nenhum teste derruba a rede de
+    // verdade. Quem desenha a tela é o próprio teste, sem esperar o app parar: com a nova busca em
+    // andamento, a navegação espera o resolver, e o app não para (como no `retry`).
+    function networkEvent(type: 'offline' | 'online'): void {
+      window.dispatchEvent(new Event(type));
+      harness.fixture.detectChanges();
+    }
+
+    // Os textos que o botão anuncia como descrição (`aria-describedby`).
+    function descriptionsOf(element: HTMLElement): string[] {
+      const ids = element.getAttribute('aria-describedby')?.split(' ') ?? [];
+      return ids.map((id) => page.querySelector(`[id="${id}"]`)?.textContent?.trim() ?? '');
+    }
+
+    // CA6 e CA7
+    it('desliga "Tentar de novo" com a frase e não busca ao toque; quando a conexão volta, religa o botão, tira a frase e o toque busca outra vez', async () => {
+      await open(`/rotas/${ROUTE_ID}`, failToLoad);
+      const button = byText<HTMLButtonElement>('button', 'Tentar de novo');
+      expect(alertText()).toBe(LOAD_FAILED);
+      expect(button?.disabled, 'botão ligado com internet').toBe(false);
+
+      networkEvent('offline');
+
+      expect(button?.disabled, 'botão desligado sem internet').toBe(true);
+      expect(button && descriptionsOf(button), 'frase do botão').toEqual([OFFLINE_HINT]);
+      // A frase não fica dentro de um aviso que o leitor de tela anuncia sozinho: quem a diz é o
+      // botão, pela descrição dele.
+      const hint = byText('p', OFFLINE_HINT);
+      expect(hint, 'frase de sem internet').toBeDefined();
+      expect(
+        hint?.closest('[role="alert"], [role="status"], [aria-live]'),
+        'frase fora de região viva',
+      ).toBeNull();
+      // O aviso da falha continua na tela, e o toque no botão desligado não busca nada: o botão
+      // nem chega a dizer "Buscando…".
+      expect(alertText()).toBe(LOAD_FAILED);
+      await tap(button);
+      httpTesting.expectNone(isRouteById(ROUTE_ID));
+      expect(button?.textContent?.trim()).toBe('Tentar de novo');
+      expect(alertText()).toBe(LOAD_FAILED);
+
+      networkEvent('online');
+
+      expect(button?.disabled, 'botão ligado de novo').toBe(false);
+      expect(button && descriptionsOf(button), 'sem a frase').not.toContain(OFFLINE_HINT);
+      expect(byText('p', OFFLINE_HINT), 'frase de sem internet').toBeUndefined();
+
+      await retry(answerWithRoute);
+
+      expect(alertText()).toBeUndefined();
+      expect(details()).toEqual(ROUTE_DETAILS);
+    });
+
+    // CA7: o outro motivo é a nova busca em andamento. O pedido já saiu e ainda não teve resposta
+    // quando a conexão cai e volta. O botão continua desligado, com o texto de espera e já sem a
+    // frase, e o novo toque não busca outra vez: a resposta que chega é a do único pedido.
+    it('mantém "Buscando…" desligado pela nova busca em andamento quando a conexão volta, sem buscar duas vezes', async () => {
+      await open(`/rotas/${ROUTE_ID}`, failToLoad);
+      // O botão é guardado antes do toque, porque o rótulo dele muda durante a busca.
+      const button = byText<HTMLButtonElement>('button', 'Tentar de novo');
+      expect(button, 'botão "Tentar de novo"').toBeDefined();
+      button?.click();
+      harness.fixture.detectChanges();
+      const pending = await whenRequested(httpTesting, isRouteById(ROUTE_ID));
+
+      networkEvent('offline');
+
+      expect(button?.disabled, 'botão desligado sem internet').toBe(true);
+      expect(button?.textContent?.trim()).toBe('Buscando…');
+      expect(button && descriptionsOf(button), 'frase do botão').toEqual([OFFLINE_HINT]);
+
+      networkEvent('online');
+
+      expect(button?.disabled, 'botão bloqueado pela nova busca').toBe(true);
+      expect(button?.textContent?.trim()).toBe('Buscando…');
+      expect(button && descriptionsOf(button), 'sem a frase').not.toContain(OFFLINE_HINT);
+      expect(byText('p', OFFLINE_HINT), 'frase de sem internet').toBeUndefined();
+
+      button?.click();
+      harness.fixture.detectChanges();
+      // Um segundo pedido cancelaria o primeiro, e nenhum outro pode ter saído.
+      expect(pending.cancelled, 'pedido da nova busca cancelado').toBe(false);
+      httpTesting.expectNone(isRouteById(ROUTE_ID));
+
+      pending.flush(ROUTE);
+      await answerCampuses();
+      await harness.fixture.whenStable();
+
+      httpTesting.expectNone(isRouteById(ROUTE_ID));
+      expect(details()).toEqual(ROUTE_DETAILS);
+    });
+  });
+
   // CA15: as viagens são contadas a partir de agora, e o relógio fica parado numa quarta às 08:00.
   describe('nas próximas viagens', () => {
     beforeEach(() => vi.setSystemTime(WEDNESDAY_8AM));

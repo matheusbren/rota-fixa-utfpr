@@ -26,9 +26,11 @@ import {
   NewFixedRoute,
 } from '../../../core/data/fixed-routes.service';
 import { PostalCodeLookup, PostalCodeService } from '../../../core/data/postal-code.service';
+import { ConnectivityService } from '../../../core/http/connectivity.service';
 import { FixedRoute, FixedRouteDirection } from '../../../core/models/fixed-route';
 import { WeekdaysPipe } from '../../../shared/pipes/weekdays.pipe';
 import { FormField } from '../../../shared/ui/form-field/form-field';
+import { OFFLINE_ACTION_HINT } from '../../../shared/ui/offline-banner/offline-banner';
 import { WeekdayPicker } from '../../../shared/ui/weekday-picker/weekday-picker';
 import { isPostalCode, postalCode } from '../../../shared/validators/postal-code';
 import { trimmedMinLength, trimmedRequired } from '../../../shared/validators/trimmed';
@@ -322,6 +324,12 @@ export class RouteForm {
   // outra aba (US11, CA11). A tela já sabe que a rota não existe, então "Salvar alterações" fica
   // desligado: salvar ali gravaria de novo a rota excluída, ou reabriria a encerrada.
   protected readonly routeGone = computed(() => this.actionResult()?.status === 'not-found');
+
+  // Sem internet, os botões que gravam ficam desligados, cada um com a frase que diz por quê, e os
+  // campos continuam como a pessoa os deixou (US20, CA5). A conexão volta, e cada botão volta ao
+  // estado que teria com internet (US20, CA7).
+  protected readonly online = inject(ConnectivityService).online;
+  protected readonly offlineActionHint = OFFLINE_ACTION_HINT;
 
   private readonly injector = inject(Injector);
 

@@ -462,4 +462,73 @@ describe('MyRoutes', () => {
       expect(cardContents()).toEqual(TWO_CARDS);
     },
   );
+
+  // US20, CA6 e CA7: sem internet, o "Tentar de novo" da lista que não carregou fica desligado, com
+  // a frase que diz por quê. Quando a conexão volta, ele volta ao estado que teria com internet.
+  describe('sem internet', () => {
+    // A frase embaixo do botão desligado pela falta de conexão (US20, CA4).
+    const OFFLINE_HINT = 'Sem internet: este botão volta quando a conexão voltar.';
+
+    // A queda e a volta da conexão, como o navegador as avisa. Nenhum teste derruba a rede de
+    // verdade.
+    async function networkEvent(type: 'offline' | 'online'): Promise<void> {
+      window.dispatchEvent(new Event(type));
+      await harness.fixture.whenStable();
+    }
+
+    // Os textos que o botão anuncia como descrição (`aria-describedby`).
+    function descriptionsOf(element: HTMLElement): string[] {
+      const ids = element.getAttribute('aria-describedby')?.split(' ') ?? [];
+      return ids.map((id) => page.querySelector(`[id="${id}"]`)?.textContent?.trim() ?? '');
+    }
+
+    function retryButton(): HTMLButtonElement | undefined {
+      return byText<HTMLButtonElement>('button', 'Tentar de novo');
+    }
+
+    // CA6 e CA7
+    it('desliga "Tentar de novo" com a frase e não busca ao toque; quando a conexão volta, religa o botão, tira a frase e o toque busca outra vez', async () => {
+      await answerActiveRoutes((request) => request.error(new ProgressEvent('error')));
+      expect(alertText()).toBe(LOAD_FAILED);
+      expect(retryButton()?.disabled, 'botão ligado com internet').toBe(false);
+
+      await networkEvent('offline');
+
+      const offlineButton = retryButton();
+      expect(offlineButton?.disabled, 'botão desligado sem internet').toBe(true);
+      expect(offlineButton && descriptionsOf(offlineButton), 'frase do botão').toEqual([
+        OFFLINE_HINT,
+      ]);
+      // A frase não fica dentro de um aviso que o leitor de tela anuncia sozinho: quem a diz é o
+      // botão, pela descrição dele.
+      const hint = byText('p', OFFLINE_HINT);
+      expect(hint, 'frase de sem internet').toBeDefined();
+      expect(
+        hint?.closest('[role="alert"], [role="status"], [aria-live]'),
+        'frase fora de região viva',
+      ).toBeNull();
+      // O aviso da falha continua na tela, e o toque no botão desligado não busca nada.
+      expect(alertText()).toBe(LOAD_FAILED);
+      await tap(offlineButton);
+      httpTesting.expectNone(isFixedRoutesSearch);
+      expect(alertText()).toBe(LOAD_FAILED);
+      expect(byText('p', LOADING)).toBeUndefined();
+
+      await networkEvent('online');
+
+      const onlineButton = retryButton();
+      expect(onlineButton?.disabled, 'botão ligado de novo').toBe(false);
+      expect(onlineButton && descriptionsOf(onlineButton), 'sem a frase').not.toContain(
+        OFFLINE_HINT,
+      );
+      expect(byText('p', OFFLINE_HINT), 'frase de sem internet').toBeUndefined();
+
+      await tap(onlineButton);
+      expect(byText('p', LOADING)).toBeDefined();
+      await answerWithRoutes([TO_CAMPUS_ROUTE, FROM_CAMPUS_ROUTE]);
+
+      expect(alertText()).toBeUndefined();
+      expect(cardContents()).toEqual(TWO_CARDS);
+    });
+  });
 });
