@@ -3,10 +3,12 @@
   <app-banner>Rota publicada</app-banner>
 }
 
-@let lookup = routeLookup();
-@if (lookup?.status === 'found') {
-  @let route = lookup.route;
-  @let campusName = lookup.campus.name;
+<!-- A tela já nasce com o resultado da busca, que o resolver fez antes de ela abrir: a rota ou a
+falha. A rota que não existe abre a página não encontrada, e não chega aqui (US11, CA17). -->
+@let result = lookup();
+@if (result.status === 'found') {
+  @let route = result.route;
+  @let campusName = result.campus.name;
   <!-- O sentido vai da origem ao destino: do bairro ao campus na ida, ao contrário na volta (CA13). -->
   @let origin = route.direction === 'to_campus' ? route.neighborhood : campusName;
   @let destination = route.direction === 'to_campus' ? campusName : route.neighborhood;
@@ -66,23 +68,26 @@
       <p class="text-body text-text-muted">Carregando as próximas viagens…</p>
     }
   </section>
-} @else if (lookup?.status === 'not-found') {
-  <h1 class="text-title-1">Não achamos esta rota</h1>
-  <!-- Volta para "Minhas rotas", a lista das rotas ativas da pessoa (CA16). -->
-  <a
-    class="btn btn-primary w-full text-button focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
-    routerLink="/minhas-rotas"
-    >Minhas rotas</a
-  >
-} @else if (lookup?.status === 'failed') {
-  <p role="alert" class="rounded-md border border-error bg-danger-soft p-4 text-body text-error">
-    Não foi possível carregar a rota. Tente de novo.
-  </p>
+} @else {
+  <!-- Durante a nova busca, o aviso sai da tela e o botão fica bloqueado. Se ela também falhar, o
+  aviso volta como um elemento novo, e o leitor de tela o anuncia de novo (CA14 da US04). -->
+  @let searching = retrying();
+  @if (!searching) {
+    <p role="alert" class="rounded-md border border-error bg-danger-soft p-4 text-body text-error">
+      Não foi possível carregar a rota. Tente de novo.
+    </p>
+  }
   <button
     type="button"
-    class="btn btn-primary w-full text-button focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
+    class="btn btn-primary w-full text-button focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:bg-disabled disabled:text-text-disabled"
+    [disabled]="searching"
     (click)="retry()"
   >
-    Tentar de novo
+    @if (searching) {
+      <span class="loading loading-spinner" aria-hidden="true"></span>
+      Buscando…
+    } @else {
+      Tentar de novo
+    }
   </button>
 }

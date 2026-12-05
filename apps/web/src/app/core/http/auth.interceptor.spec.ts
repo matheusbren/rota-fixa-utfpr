@@ -73,7 +73,7 @@ describe('authInterceptor', () => {
     return (await headersSentTo(url)).authorization;
   }
 
-  // US02, CA12. Com os dois cabeçalhos, quem pede é a conta que entrou (o papel `authenticated`
+  // US11, CA2. Com os dois cabeçalhos, quem pede é a conta que entrou (o papel `authenticated`
   // no banco), e as regras por linha (RLS) valem para ela.
   it('com sessão, a requisição ao servidor de dados sai com a chave do projeto e o token da sessão', async () => {
     setUp({ session: fakeSession('conta-da-ana', 'token-da-ana') });
@@ -84,7 +84,7 @@ describe('authInterceptor', () => {
     });
   });
 
-  // US02, CA12. Sem a chave do projeto a API recusa a requisição, então o visitante também a leva.
+  // US11, CA2. Sem a chave do projeto a API recusa a requisição, então o visitante também a leva.
   // Ele não leva `Authorization`: só com a chave, quem pede é o papel `anon` do banco.
   it('sem sessão, a requisição ao servidor de dados sai só com a chave do projeto, sem o token', async () => {
     setUp();
@@ -92,14 +92,14 @@ describe('authInterceptor', () => {
     expect(await headersSentTo(FIXED_ROUTES_URL)).toEqual({ apikey: API_KEY, authorization: null });
   });
 
-  // US02, CA12: a chave e o token são da conta no app, e o ViaCEP é de terceiros.
+  // US11, CA2: a chave e o token são da conta no app, e o ViaCEP é de terceiros.
   it('com sessão, a consulta do CEP ao ViaCEP sai sem a chave do projeto e sem o token', async () => {
     setUp({ session: fakeSession('conta-da-ana', 'token-da-ana') });
 
     expect(await headersSentTo(VIA_CEP_URL)).toEqual({ apikey: null, authorization: null });
   });
 
-  // US02, CA12: só o servidor de dados recebe a chave e o token. Um endereço que só começa com as
+  // US11, CA2: só o servidor de dados recebe a chave e o token. Um endereço que só começa com as
   // mesmas letras do `apiUrl` não é o servidor de dados.
   it.each([
     `${environment.apiUrl}1/fixed_routes`,
@@ -113,8 +113,8 @@ describe('authInterceptor', () => {
     },
   );
 
-  // US02, CA7 e CA12: logo que o app abre, a sessão guardada no navegador ainda está sendo lida. A
-  // requisição que saísse nesse meio-tempo iria sem o token de quem já tinha entrado.
+  // US02, CA7, e US11, CA2: logo que o app abre, a sessão guardada no navegador ainda está sendo
+  // lida. A requisição que saísse nesse meio-tempo iria sem o token de quem já tinha entrado.
   it('com a sessão guardada ainda sendo lida, a requisição espera e sai com o token', async () => {
     setUp({ session: fakeSession('conta-da-ana', 'token-da-ana'), delayInitialSession: true });
 
@@ -131,7 +131,7 @@ describe('authInterceptor', () => {
     expect(request.request.headers.get('Authorization')).toBe('Bearer token-da-ana');
   });
 
-  // US02, CA12: o token vai como a sessão está na hora de cada requisição. O SDK renova o token antes
+  // US11, CA2: o token vai como a sessão está na hora de cada requisição. O SDK renova o token antes
   // de vencer (`TOKEN_REFRESHED`), e a requisição seguinte leva o novo.
   it('depois da renovação do token, a requisição seguinte sai com o token novo', async () => {
     setUp({ session: fakeSession('conta-da-ana', 'token-antigo') });
@@ -142,8 +142,9 @@ describe('authInterceptor', () => {
     expect(await authorizationSentTo(FIXED_ROUTES_URL)).toBe('Bearer token-renovado');
   });
 
-  // US02, CA8 e CA12: no computador da faculdade, quem usa o navegador depois de "Sair" não leva o
-  // token da pessoa que saiu. A chave do projeto continua indo: quem pede passa a ser o visitante.
+  // US02, CA8, e US11, CA2: no computador da faculdade, quem usa o navegador depois de "Sair" não
+  // leva o token da pessoa que saiu. A chave do projeto continua indo: quem pede passa a ser o
+  // visitante.
   it('depois da saída, a requisição seguinte sai só com a chave do projeto, sem o token', async () => {
     setUp({ session: fakeSession('conta-da-ana', 'token-da-ana') });
     expect(await authorizationSentTo(FIXED_ROUTES_URL)).toBe('Bearer token-da-ana');
@@ -153,7 +154,7 @@ describe('authInterceptor', () => {
     expect(await headersSentTo(FIXED_ROUTES_URL)).toEqual({ apikey: API_KEY, authorization: null });
   });
 
-  // US02, CA12: o interceptor só vale se o app o registra. Aqui o `HttpClient` é o do app inteiro,
+  // US11, CA2: o interceptor só vale se o app o registra. Aqui o `HttpClient` é o do app inteiro,
   // com a configuração dele (app.config.ts), e não o montado pelo teste: sem o registro, os testes
   // acima continuariam verdes e nenhuma requisição do app levaria a chave nem o token.
   it('no app, a requisição ao servidor de dados sai com a chave do projeto e o token da sessão', async () => {

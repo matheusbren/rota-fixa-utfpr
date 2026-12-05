@@ -1,8 +1,8 @@
 # 📄 Product Requirements Document (PRD)
 
 **Projeto:** Rota Fixa UTFPR
-**Versão:** 1.5.0
-**Última atualização:** 03/12/2026
+**Versão:** 1.6.0
+**Última atualização:** 05/12/2026
 
 > 🤖 **Este documento é a fonte da verdade sobre o QUE o produto faz.** Regra de
 > negócio que não estiver aqui não existe — nem para a equipe, nem para a IA.
@@ -327,7 +327,7 @@ alguém liberou **para que** eu resolva a carona de um dia específico.
 
 ---
 
-### US11 — Gerenciar a minha rota · `Must Have` · `M` · Status: `Ready`
+### US11 — Gerenciar a minha rota · `Must Have` · `M` · Status: `Live`
 
 **Como** motorista, **eu quero** ajustar ou encerrar a rota que publiquei **para
 que** ela reflita a minha realidade quando o semestre ou a rotina mudam.
@@ -336,16 +336,24 @@ que** ela reflita a minha realidade quando o semestre ou a rotina mudam.
 
 - [ ] **Dado** que altero o ponto de encontro, o rateio sugerido ou aumento o
       número de vagas, **quando** salvo, **então** a mudança vale para as viagens
-      futuras e quem tem vaga confirmada continua com ela.
+      futuras e quem tem vaga confirmada continua com ela. O rateio entra com a
+      US16, e quem tem vaga, com a assinatura (US07).
 - [ ] **Dado** que tento reduzir as vagas abaixo do número de vagas já ocupadas
       em uma viagem futura, **quando** salvo, **então** vejo quantas estão
-      ocupadas e a redução é recusada.
+      ocupadas e a redução é recusada. Entra com a assinatura (US07): até lá,
+      nenhuma vaga está ocupada.
 - [ ] **Dado** que tento alterar dia da semana ou horário de uma rota com viagem
       futura já ocupada, **quando** salvo, **então** vejo que isso exige encerrar
-      a rota e publicar outra, e nada é alterado.
+      a rota e publicar outra, e nada é alterado. Entra com a assinatura (US07).
 - [ ] **Dado** que encerro a rota, **quando** confirmo, **então** as viagens
       futuras somem da agenda de todo mundo com aviso do encerramento, e as
-      viagens já realizadas permanecem no histórico.
+      viagens já realizadas permanecem no histórico. Encerrar já tira a rota de
+      "Minhas rotas" e mantém a linha no banco; a agenda e o aviso entram com a
+      US07 e a US08.
+
+Também entregue (spec #8): excluir a rota, a página não encontrada para o
+endereço que o app não conhece e para a rota que a pessoa não pode ler, e a
+faixa que diz a causa de uma falha do servidor no app inteiro.
 
 **Regras relacionadas:** RN03, RN12, RN13, RN15
 
@@ -618,6 +626,7 @@ basta.
 | 18/11/2026 | 1.3.0  | US01 entregue (`Live`, spec #1): o aviso de conta pendente ao entrar passa para a US02, e a US01 trata a conta pendente no novo cadastro, separada da conta ativa. |
 | 26/11/2026 | 1.4.0  | US04 entregue (`Live`, spec #4): as viagens das quatro semanas aparecem na tela da rota; na busca, a rota entra com a US05. |
 | 03/12/2026 | 1.5.0  | US02 entregue (`Live`, spec #2): quem entra chega em "Minhas rotas" até a agenda existir (US08); com o Supabase Auth, o cadastro repetido de conta pendente recebe a mensagem de verificação, e o reenvio fica na tela de entrada. |
+| 05/12/2026 | 1.6.0  | US11 entregue (`Live`, spec #8): editar, encerrar e excluir a rota; o rateio entra com a US16, e as recusas por vaga ocupada e os avisos a quem assina, com a US07. |
 
 ---
 

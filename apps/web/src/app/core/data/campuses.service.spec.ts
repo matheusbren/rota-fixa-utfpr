@@ -20,6 +20,7 @@ describe('CampusesService', () => {
   // Nenhuma requisição pode sobrar sem ter sido conferida pelo teste.
   afterEach(() => httpTesting.verify());
 
+  // US11, CA1: os 13 câmpus do formulário vêm da tabela `campuses`, na API do Supabase.
   // As telas mostram os câmpus na ordem em que o servidor os devolve. A ordem é pedida na URL,
   // pelo nome, porque o Postgres não garante nenhuma. O `select` pede só as colunas do modelo, que
   // têm os mesmos nomes dele. O teste faz o papel do servidor.

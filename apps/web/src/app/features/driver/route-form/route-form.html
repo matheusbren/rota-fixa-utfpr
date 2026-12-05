@@ -1,4 +1,7 @@
-<h1 class="text-title-1">Publicar uma rota fixa</h1>
+<!-- O título, o botão e o aviso do envio que falhou mudam com o modo da tela: publicar a rota nova
+ou editar a que já existe (US11, CA5). -->
+@let text = texts();
+<h1 class="text-title-1">{{ text.title }}</h1>
 
 <form class="flex flex-col gap-3" [formGroup]="form" (ngSubmit)="submit()">
   @let campusError = errorOf('campusId');
@@ -166,12 +169,13 @@
     }
   </app-form-field>
 
-  <!-- Os campos continuam como a pessoa os deixou, para ela tocar de novo (CA11) ou decidir qual
-  rota manter: o aviso do conflito traz os dados da rota que coincide com a nova (CA12). -->
-  @let result = publication();
+  <!-- Os campos continuam como a pessoa os deixou, para ela tocar de novo (CA11; US11, CA8) ou
+  decidir qual rota manter: o aviso do conflito traz os dados da outra rota, a que coincide com
+  esta (CA12; US11, CA7). -->
+  @let result = submissionResult();
   @if (result?.status === 'failed') {
     <p role="alert" class="rounded-md border border-error bg-danger-soft p-4 text-body text-error">
-      Não foi possível publicar a rota. Tente de novo.
+      {{ text.failed }}
     </p>
   } @else if (result?.status === 'conflict') {
     @let conflict = result.route;
@@ -184,13 +188,104 @@
   <button
     type="submit"
     class="btn btn-primary mt-3 w-full text-button focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:bg-disabled disabled:text-text-disabled"
-    [disabled]="form.invalid || submitting()"
+    [disabled]="form.invalid || busy() || routeGone()"
+    [attr.aria-describedby]="routeGone() ? 'route-form-route-gone' : null"
   >
     @if (submitting()) {
       <span class="loading loading-spinner" aria-hidden="true"></span>
-      Publicando…
+      {{ text.submitting }}
     } @else {
-      Publicar rota
+      {{ text.submit }}
     }
   </button>
 </form>
+
+<!-- Encerrar e excluir ficam abaixo do formulário, e só na tela de editar (US11, CA9 e CA10). Cada
+uma pede a confirmação aqui mesmo, em dois toques: o primeiro troca os dois botões pela pergunta, e
+só o segundo envia. Enquanto uma gravação está em andamento, nenhum destes botões responde. -->
+@if (route()) {
+  @let asked = askedTexts();
+  @let actionOutcome = actionResult();
+  <div class="flex flex-col gap-3 border-t border-base-300 pt-6">
+    @if (actionOutcome?.status === 'not-found') {
+      <!-- A rota já tinha sido encerrada ou excluída em outra aba: não há mais o que confirmar nem
+      o que salvar (CA11). O aviso é também o motivo de "Salvar alterações" estar desligado, e o
+      botão aponta para ele (`aria-describedby`). O link recebe o foco, porque o botão de confirmar
+      acabou de sair da tela. -->
+      <p
+        id="route-form-route-gone"
+        role="alert"
+        class="rounded-md border border-error bg-danger-soft p-4 text-body text-error"
+      >
+        Não achamos esta rota. Ela pode já ter sido encerrada ou excluída.
+      </p>
+      <a
+        #myRoutesLink
+        class="btn w-full border-2 border-base-content bg-base-100 text-button hover:bg-base-200 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        routerLink="/minhas-rotas"
+        >Minhas rotas</a
+      >
+    } @else if (asked) {
+      <!-- A pergunta recebe o foco quando aparece (`tabindex="-1"`: só pelo código, fora da ordem
+      do Tab): o botão que a pessoa tocou acabou de sair da tela. -->
+      <p
+        #confirmationQuestion
+        tabindex="-1"
+        class="text-body focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
+      >
+        {{ asked.question }}
+      </p>
+      <!-- A pergunta continua aberta, para a pessoa confirmar de novo (CA11). -->
+      @if (actionOutcome?.status === 'failed') {
+        <p
+          role="alert"
+          class="rounded-md border border-error bg-danger-soft p-4 text-body text-error"
+        >
+          {{ asked.failed }}
+        </p>
+      }
+      <button
+        #confirmButton
+        type="button"
+        class="btn btn-error w-full text-button hover:bg-danger-hover focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:bg-disabled disabled:text-text-disabled"
+        [disabled]="busy()"
+        (click)="confirm()"
+      >
+        @if (acting()) {
+          <span class="loading loading-spinner" aria-hidden="true"></span>
+          {{ asked.confirming }}
+        } @else {
+          {{ asked.confirm }}
+        }
+      </button>
+      <button
+        type="button"
+        class="btn w-full border-2 border-base-content bg-base-100 text-button hover:bg-base-200 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:border-disabled disabled:bg-disabled disabled:text-text-disabled"
+        [disabled]="busy()"
+        (click)="keep()"
+      >
+        Manter a rota
+      </button>
+    } @else {
+      <button
+        #closeTrigger
+        type="button"
+        class="btn w-full border-2 border-base-content bg-base-100 text-button hover:bg-base-200 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:border-disabled disabled:bg-disabled disabled:text-text-disabled"
+        [disabled]="busy()"
+        (click)="ask('close')"
+      >
+        Encerrar rota
+      </button>
+      <!-- Excluir não tem volta: é o botão de perigo (design-tokens.md, "Estados de botão"). -->
+      <button
+        #removeTrigger
+        type="button"
+        class="btn btn-error w-full text-button hover:bg-danger-hover focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:bg-disabled disabled:text-text-disabled"
+        [disabled]="busy()"
+        (click)="ask('remove')"
+      >
+        Excluir rota
+      </button>
+    }
+  </div>
+}

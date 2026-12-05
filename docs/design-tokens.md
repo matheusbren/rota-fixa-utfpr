@@ -47,7 +47,7 @@ bloco `@theme` do `styles.css`.
 | `text-muted` | `#545B61` | `text-text-muted` | legenda, apoio |
 | `text-on-dark` | `#FFFFFF` | `text-neutral-content` (DaisyUI `neutral-content`) | texto sobre a superfície escura |
 | `border` | `#CDD2CB` | `border-base-300` (DaisyUI `base-300`) | contorno de placa, campo e divisória |
-| `danger` | `#B3261E` | `bg-error`, `btn-error` (DaisyUI `error`) | erro, falta, cancelar e encerrar |
+| `danger` | `#B3261E` | `bg-error`, `btn-error` (DaisyUI `error`) | erro, falta, cancelar, excluir e o botão que confirma encerrar ("Sim, encerrar") |
 | `danger-hover` | `#921F18` | `bg-danger-hover` | botão de perigo com o ponteiro em cima |
 | `danger-soft` | `#FBE9E7` | `bg-danger-soft` | fundo de aviso de falta ou erro |
 | `success` | `#1B6E43` | `bg-success` (DaisyUI `success`) | confirmação, vaga garantida |
@@ -133,12 +133,16 @@ Quatro tipos: **primária** (amarela, texto asfalto), **secundária** (branca, b
 de 2 px em `text`), **perigo** (vermelha, texto branco) e **texto** (sublinhado,
 sem fundo). Altura 48 px, `radius-md`, texto no token `button`.
 
+Na tela de editar a rota (US11), "Encerrar rota" é secundário: de perigo é só
+o "Sim, encerrar", que confirma. "Excluir rota" já é de perigo, porque excluir
+não tem volta.
+
 | Estado | Aparência |
 | --- | --- |
 | normal | cores do tipo, como acima |
 | hover | primária vai para `primary-hover`; secundária e texto ganham fundo `background`; perigo vai para `danger-hover` |
 | foco (teclado) | anel de 3 px na cor `focus`, afastado 2 px do botão; sobre superfície escura o anel é `primary`. O contorno nunca é removido sem o anel no lugar |
-| desabilitado | fundo `disabled`, texto `text-disabled`, sem hover; o motivo aparece em texto perto do botão (ex.: "Liberar a vaga precisa de conexão.") |
+| desabilitado | fundo `disabled`, texto `text-disabled`, sem hover; na secundária, a borda também vai para `disabled`; o motivo aparece em texto perto do botão (ex.: "Liberar a vaga precisa de conexão.") |
 | carregando | mantém a largura, mostra o ícone girando e o verbo no gerúndio ("Assinando…", "Publicando…") e bloqueia um segundo clique |
 
 ## Breakpoints (Mobile-First)

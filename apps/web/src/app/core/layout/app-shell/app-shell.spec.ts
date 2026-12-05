@@ -4,6 +4,7 @@ import { provideRouter, Router, Routes } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { authGuard, guestGuard } from '../../auth/auth.guards';
 import { FakeSupabase, fakeSession, provideFakeSupabase } from '../../auth/testing/fake-supabase';
+import { ApiProblem, ApiStatusService } from '../../http/api-status.service';
 import { AppShell } from './app-shell';
 
 // O core não importa de features/: as telas do palco são de mentira, só para o teste. O acesso é o
@@ -129,6 +130,20 @@ describe('AppShell', () => {
   // Um evento de sessão vindo de fora da tela: outra aba, a renovação recusada, a entrada.
   async function sessionEvent(...event: Parameters<FakeSupabase['emit']>): Promise<void> {
     TestBed.inject(FakeSupabase).emit(...event);
+    await harness.fixture.whenStable();
+  }
+
+  // As faixas da casca: os avisos com `role="status"` que estão fora do `<main>`. Os das telas
+  // ficam dentro dele.
+  function shellStrips(): HTMLElement[] {
+    return Array.from(page.querySelectorAll<HTMLElement>('[role="status"]')).filter(
+      (element) => element.closest('main') === null,
+    );
+  }
+
+  // O problema do servidor de dados, como o `errorInterceptor` o avisa.
+  async function apiStatusChange(change: (apiStatus: ApiStatusService) => void): Promise<void> {
+    change(TestBed.inject(ApiStatusService));
     await harness.fixture.whenStable();
   }
 
@@ -291,6 +306,45 @@ describe('AppShell', () => {
       expect(router.url).toBe('/outra-tela');
       expect(stageTitle()).toBe('Outra tela');
       expect(menuItems()).toEqual(GUEST_MENU);
+    });
+  });
+
+  // US11, CA15 e CA16: a faixa diz a causa da falha do servidor de dados, para o app inteiro. Ela
+  // fica entre o cabeçalho e o conteúdo da tela, fora do `<main>`, onde as telas põem os avisos
+  // delas.
+  describe('a faixa de erro', () => {
+    it('não aparece enquanto o servidor de dados não tem problema', async () => {
+      await setUp('/outra-tela');
+
+      expect(shellStrips()).toEqual([]);
+    });
+
+    it.each<[ApiProblem, string]>([
+      ['offline', 'Sem conexão. Confira a internet e tente de novo.'],
+      ['server', 'O servidor não respondeu. Tente de novo em instantes.'],
+      ['forbidden', 'Você não tem permissão para fazer isso.'],
+      ['session-expired', 'A sua sessão acabou. Entre de novo.'],
+    ])('com o problema %s, mostra "%s" entre o cabeçalho e o <main>', async (problem, message) => {
+      await setUp('/outra-tela');
+
+      await apiStatusChange((apiStatus) => apiStatus.report(problem));
+
+      const strips = shellStrips();
+      expect(strips).toHaveLength(1);
+      expect(strips[0].textContent?.trim()).toBe(message);
+      expect(strips[0].previousElementSibling?.tagName).toBe('APP-TOP-BAR');
+      expect(strips[0].nextElementSibling?.tagName).toBe('MAIN');
+      expect(stageTitle()).toBe('Outra tela');
+    });
+
+    it('some quando o problema acaba', async () => {
+      await setUp('/outra-tela');
+      await apiStatusChange((apiStatus) => apiStatus.report('offline'));
+      expect(shellStrips()).toHaveLength(1);
+
+      await apiStatusChange((apiStatus) => apiStatus.clear());
+
+      expect(shellStrips()).toEqual([]);
     });
   });
 });
