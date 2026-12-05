@@ -199,12 +199,25 @@ describe('MyRoutes', () => {
     );
   }
 
+  // O texto que a pessoa enxerga num link: sem a parte que só o leitor de tela lê (`sr-only`).
+  function visibleTextOf(link: Element): string {
+    const copy = link.cloneNode(true) as Element;
+    copy.querySelectorAll('.sr-only').forEach((hidden) => hidden.remove());
+    return copy.textContent?.trim() ?? '';
+  }
+
+  // O nome do link, que é o que o leitor de tela diz: o texto inteiro, com a parte escondida. As
+  // quebras de linha do template viram um espaço só, como no navegador.
+  function nameOf(link: Element): string {
+    return link.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+  }
+
   // Os links de cada item da lista, pelo texto e pelo endereço, como a pessoa os enxerga (US11,
   // CA5).
   function itemLinks(): [text: string, href: string | null][][] {
     return Array.from(page.querySelectorAll('main li')).map((item) =>
       Array.from(item.querySelectorAll('a')).map((link) => [
-        link.textContent?.trim() ?? '',
+        visibleTextOf(link),
         link.getAttribute('href'),
       ]),
     );
@@ -277,6 +290,24 @@ describe('MyRoutes', () => {
     expect(cardContents()).toEqual(TWO_CARDS);
   });
 
+  // US11, CA5: na tela, todos os links dizem só "Editar", e é o cartão ao lado que diz qual é a
+  // rota. Quem usa leitor de tela costuma percorrer só a lista dos links da página, e ouviria
+  // "Editar" repetido: por isso o nome de cada link diz também de qual rota ele é, num texto
+  // escondido da tela (`sr-only`). "Editar" continua no começo do nome. O bairro sozinho não
+  // bastaria, porque a ida e a volta da mesma pessoa costumam ter o mesmo bairro: os dias e o
+  // horário é que separam uma da outra.
+  it('diz, no nome de cada link "Editar", de qual rota ele é, num texto que só o leitor de tela lê', async () => {
+    await answerWithRoutes([TO_CAMPUS_ROUTE, FROM_CAMPUS_ROUTE]);
+
+    const links = Array.from(page.querySelectorAll('main li a'));
+
+    expect(links.map(nameOf)).toEqual([
+      'Editar a rota de Centro (seg, qua e sex às 07:30)',
+      'Editar a rota de Batel (ter e qui às 18:10)',
+    ]);
+    expect(links.map(visibleTextOf)).toEqual(['Editar', 'Editar']);
+  });
+
   // US11, CA5: tocar em "Editar" abre a tela de editar daquela rota. Antes de a tela abrir, o
   // resolver busca a rota pelo id e o campus dela; aberta, o formulário pede os câmpus. O teste faz
   // o papel do servidor nas três buscas. O toque começa a navegação, que espera o resolver: por
@@ -284,8 +315,8 @@ describe('MyRoutes', () => {
   it('abre a tela de editar da rota ao tocar no "Editar" dela', async () => {
     await answerWithRoutes([TO_CAMPUS_ROUTE, FROM_CAMPUS_ROUTE]);
 
-    const editLink = byText<HTMLAnchorElement>('li:nth-child(2) a', 'Editar');
-    expect(editLink, 'link "Editar"').toBeDefined();
+    const editLink = page.querySelector<HTMLAnchorElement>('main li:nth-child(2) a');
+    expect(editLink && visibleTextOf(editLink), 'link "Editar"').toBe('Editar');
     editLink?.click();
     (await whenRequested(httpTesting, isRouteById('rota-do-batel'))).flush(FROM_CAMPUS_ROUTE);
     (await whenRequested(httpTesting, isCampusesList)).flush(CAMPUSES);
@@ -296,15 +327,20 @@ describe('MyRoutes', () => {
     expect(heading()).toBe('Editar rota');
   });
 
-  // US11, CA6: quem salva a edição volta para cá com `?aviso=rota-salva` na URL e vê o aviso, com a
-  // lista embaixo. Sem o `aviso`, nenhum aviso aparece.
-  it('mostra o aviso "Alterações salvas" a quem chega com aviso=rota-salva na URL', async () => {
+  // US11, CA6, CA9 e CA10: quem salva a edição, encerra a rota ou a exclui volta para cá com o
+  // `?aviso` de cada caso na URL e vê o aviso dele, com a lista embaixo. Sem o `aviso`, nenhum
+  // aviso aparece.
+  it.each([
+    ['Alterações salvas', 'rota-salva'],
+    ['Rota encerrada', 'rota-encerrada'],
+    ['Rota excluída', 'rota-excluida'],
+  ])('mostra o aviso "%s" a quem chega com aviso=%s na URL', async (notice, aviso) => {
     await answerWithRoutes([TO_CAMPUS_ROUTE, FROM_CAMPUS_ROUTE]);
     expect(statusText()).toBeUndefined();
 
-    await harness.navigateByUrl('/minhas-rotas?aviso=rota-salva');
+    await harness.navigateByUrl(`/minhas-rotas?aviso=${aviso}`);
 
-    expect(statusText()).toBe('Alterações salvas');
+    expect(statusText()).toBe(notice);
     expect(cardContents()).toEqual(TWO_CARDS);
   });
 

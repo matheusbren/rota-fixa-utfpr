@@ -9,8 +9,10 @@ import { Campus } from '../models/campus';
 import { FixedRoute } from '../models/fixed-route';
 import {
   ActiveFixedRoutesLookup,
+  FixedRouteClosing,
   FixedRouteLookup,
   FixedRoutePublication,
+  FixedRouteRemoval,
   FixedRouteUpdate,
   FixedRoutesService,
   NewFixedRoute,
@@ -21,6 +23,8 @@ import {
   isActiveRoutesSearchOf,
   isCampusesList,
   isRouteById,
+  isRouteCloseOf,
+  isRouteRemovalOf,
   isRouteUpdateOf,
 } from './testing/fixed-routes-requests';
 
@@ -163,6 +167,23 @@ const SAVED_ROUTE: FixedRoute = {
 
 // A gravação da rota editada: o `PUT` na linha do id dela.
 const isEditedRouteUpdate = isRouteUpdateOf('rota-editada');
+
+// O encerramento e a exclusão da mesma rota (US11, CA9 e CA10): o `PATCH` e o `DELETE` na linha do
+// id dela. O Service só recebe o id.
+const isEditedRouteClose = isRouteCloseOf('rota-editada');
+const isEditedRouteRemoval = isRouteRemovalOf('rota-editada');
+
+// O instante do toque em "Sim, encerrar", com o relógio do teste parado, e como ele vai para a
+// coluna `closed_at`: em ISO 8601.
+const CLOSING_INSTANT = new Date('2026-12-05T18:30:15.000Z');
+const CLOSED_AT = '2026-12-05T18:30:15.000Z';
+
+// A linha encerrada, como o banco a devolve: com o estado e a data novos.
+const CLOSED_ROW: FixedRouteRow = {
+  ...SAVED_ROW,
+  status: 'closed',
+  closed_at: '2026-12-05T18:30:15+00:00',
+};
 
 // Uma rota ativa do mesmo motorista, já gravada, nos dias e no horário que o teste escolhe: a
 // linha como o banco a devolve...
@@ -600,6 +621,127 @@ describe('FixedRoutesService', () => {
     expect(edition.failure()).toBeUndefined();
     expect(edition.result()).toEqual({ status: 'failed' });
   });
+
+  // US11, CA9 e CA11: encerrar a rota.
+  describe('ao encerrar a rota', () => {
+    // O relógio fica parado no instante do toque, para o teste conferir a data que vai no corpo.
+    beforeEach(() => vi.setSystemTime(CLOSING_INSTANT));
+
+    afterEach(() => vi.useRealTimers());
+
+    // Encerra a rota e guarda o que o encerramento devolve.
+    function close(): { result: () => FixedRouteClosing | undefined; failure: () => unknown } {
+      let closing: FixedRouteClosing | undefined;
+      let failure: unknown;
+      fixedRoutes.close('rota-editada').subscribe({
+        next: (result) => (closing = result),
+        error: (reason: unknown) => (failure = reason),
+      });
+      return { result: () => closing, failure: () => failure };
+    }
+
+    // CA9: a rota encerrada continua na tabela (RN12): o `PATCH` muda só o estado e a data do
+    // encerramento, que é o instante do toque. O filtro vai sempre na URL, e são dois: o id da
+    // rota e `status=eq.active`, para a rota já encerrada não ganhar outra data. Sem filtro, o
+    // `PATCH` encerraria todas as rotas da conta: por isso o teste confere os nomes dos
+    // parâmetros. O `Prefer` pede as linhas mudadas de volta: é por elas que o Service sabe se o
+    // encerramento atingiu a rota. O teste faz o papel do banco.
+    it('encerra a rota com PATCH na linha ativa do id, só com o estado e o instante do encerramento, e devolve a rota encerrada', () => {
+      const closing = close();
+
+      const request = httpTesting.expectOne(isEditedRouteClose);
+      const { params } = request.request;
+      expect(params.keys().sort()).toEqual(['id', 'status']);
+      expect(params.get('status')).toBe('eq.active');
+      expect(request.request.body).toEqual({ status: 'closed', closed_at: CLOSED_AT });
+      expect(request.request.headers.get('Prefer')).toBe('return=representation');
+
+      request.flush([CLOSED_ROW]);
+
+      expect(closing.result()).toEqual({ status: 'closed' });
+    });
+
+    // CA11: quando nenhuma linha é atingida, o PostgREST responde 200 com a lista vazia. É a rota
+    // que não existe mais, a que já foi encerrada (em outra aba) e a que a regra por linha (RLS)
+    // esconde, por ser de outra conta. Para a tela, os três casos são "não achei".
+    it('devolve a rota que não foi achada quando o encerramento não atinge nenhuma linha', () => {
+      const closing = close();
+
+      httpTesting.expectOne(isEditedRouteClose).flush([]);
+
+      expect(closing.failure()).toBeUndefined();
+      expect(closing.result()).toEqual({ status: 'not-found' });
+    });
+
+    // CA11: o encerramento falha sem conexão (o navegador nem recebe resposta) ou com erro do
+    // servidor. Ele devolve `failed`, e nunca o erro técnico (architecture.md §2.1): o Observable
+    // não termina em erro, então a tela que o lê não guarda erro nenhum.
+    it.each(FAILURES)(
+      'devolve o encerramento que falhou, sem o erro técnico, quando ele fica %s',
+      (_, fail) => {
+        const closing = close();
+
+        fail(httpTesting.expectOne(isEditedRouteClose));
+
+        expect(closing.failure()).toBeUndefined();
+        expect(closing.result()).toEqual({ status: 'failed' });
+      },
+    );
+  });
+
+  // Exclui a rota e guarda o que a exclusão devolve.
+  function remove(): { result: () => FixedRouteRemoval | undefined; failure: () => unknown } {
+    let removal: FixedRouteRemoval | undefined;
+    let failure: unknown;
+    fixedRoutes.remove('rota-editada').subscribe({
+      next: (result) => (removal = result),
+      error: (reason: unknown) => (failure = reason),
+    });
+    return { result: () => removal, failure: () => failure };
+  }
+
+  // US11, CA10: a rota excluída some da tabela. O filtro vai sempre na URL, e é só o id da rota:
+  // sem filtro, o `DELETE` apagaria todas as rotas da conta, e por isso o teste confere os nomes
+  // dos parâmetros. O `Prefer` pede as linhas apagadas de volta: é por elas que o Service sabe se
+  // a exclusão atingiu a rota. O teste faz o papel do banco.
+  it('exclui a rota com DELETE na linha do id e devolve a rota excluída', () => {
+    const removal = remove();
+
+    const request = httpTesting.expectOne(isEditedRouteRemoval);
+    expect(request.request.params.keys()).toEqual(['id']);
+    expect(request.request.headers.get('Prefer')).toBe('return=representation');
+
+    request.flush([SAVED_ROW]);
+
+    expect(removal.result()).toEqual({ status: 'removed' });
+  });
+
+  // US11, CA11: quando nenhuma linha é atingida, o PostgREST responde 200 com a lista vazia. É a
+  // rota que já foi excluída (em outra aba) e a que a regra por linha (RLS) esconde, por ser de
+  // outra conta. Para a tela, os dois casos são "não achei".
+  it('devolve a rota que não foi achada quando a exclusão não atinge nenhuma linha', () => {
+    const removal = remove();
+
+    httpTesting.expectOne(isEditedRouteRemoval).flush([]);
+
+    expect(removal.failure()).toBeUndefined();
+    expect(removal.result()).toEqual({ status: 'not-found' });
+  });
+
+  // US11, CA11: a exclusão falha sem conexão (o navegador nem recebe resposta) ou com erro do
+  // servidor. Ela devolve `failed`, e nunca o erro técnico (architecture.md §2.1): o Observable não
+  // termina em erro, então a tela que o lê não guarda erro nenhum.
+  it.each(FAILURES)(
+    'devolve a exclusão que falhou, sem o erro técnico, quando ela fica %s',
+    (_, fail) => {
+      const removal = remove();
+
+      fail(httpTesting.expectOne(isEditedRouteRemoval));
+
+      expect(removal.failure()).toBeUndefined();
+      expect(removal.result()).toEqual({ status: 'failed' });
+    },
+  );
 
   // Busca as rotas ativas do motorista para "Minhas rotas" e guarda o que a busca devolve.
   function lookupActiveRoutes(): {

@@ -87,6 +87,22 @@ export function isRouteUpdateOf(id: string): (request: HttpRequest<unknown>) => 
     request.params.get('id') === `eq.${id}`;
 }
 
+// O encerramento de uma rota: o `PATCH` na linha do id (`id=eq.<id>`).
+export function isRouteCloseOf(id: string): (request: HttpRequest<unknown>) => boolean {
+  return (request) =>
+    request.method === 'PATCH' &&
+    request.url === FIXED_ROUTES_URL &&
+    request.params.get('id') === `eq.${id}`;
+}
+
+// A exclusão de uma rota: o `DELETE` na linha do id (`id=eq.<id>`).
+export function isRouteRemovalOf(id: string): (request: HttpRequest<unknown>) => boolean {
+  return (request) =>
+    request.method === 'DELETE' &&
+    request.url === FIXED_ROUTES_URL &&
+    request.params.get('id') === `eq.${id}`;
+}
+
 // A busca dos câmpus.
 export function isCampusesList(request: HttpRequest<unknown>): boolean {
   return request.method === 'GET' && request.url === CAMPUSES_URL;

@@ -504,7 +504,7 @@ depois da troca da Tarefa 1.
     - `/minhas-rotas/nova` continua publicando como antes;
     - `npm test` e `npm run lint` passam.
 
-- [ ] **Tarefa 5 — Encerrar (PATCH) e excluir (DELETE) a rota** _(Matheus)_
+- [x] **Tarefa 5 — Encerrar (PATCH) e excluir (DELETE) a rota** _(Matheus)_
   - Depende de: Tarefa 4.
   - Cobre: CA9, CA10, CA11.
   - Da triagem da Tarefa 4 (`reviews/tarefa-04-decisoes-r1.md`), antes de tudo:

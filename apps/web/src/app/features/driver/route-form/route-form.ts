@@ -1,12 +1,26 @@
-import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  Signal,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { Observable, catchError, exhaustMap, filter, of, startWith, switchMap } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { CampusesService } from '../../../core/data/campuses.service';
 import {
+  FixedRouteClosing,
   FixedRoutePublication,
+  FixedRouteRemoval,
   FixedRouteUpdate,
   FixedRoutesService,
   NewFixedRoute,
@@ -105,19 +119,64 @@ const EDIT_TEXTS: ModeTexts = {
   failed: 'Não foi possível salvar as alterações. Tente de novo.',
 };
 
+// As duas ações da tela de editar que tiram a rota da lista: encerrar, que a guarda no histórico,
+// e excluir, que a apaga de vez (US11, "Encerrar e excluir a rota").
+type RouteAction = 'close' | 'remove';
+
+// Os textos da confirmação de cada ação: a pergunta, o botão que confirma (parado e durante o
+// envio) e o aviso do envio que falhou.
+interface ActionTexts {
+  question: string;
+  confirm: string;
+  confirming: string;
+  failed: string;
+}
+
+// US11, CA9 (encerrar), CA10 (excluir) e CA11 (o envio em andamento e a falha).
+const ACTION_TEXTS: Record<RouteAction, ActionTexts> = {
+  close: {
+    question: 'Encerrar esta rota? Ela sai da sua lista e fica guardada no histórico.',
+    confirm: 'Sim, encerrar',
+    confirming: 'Encerrando…',
+    failed: 'Não foi possível encerrar a rota. Tente de novo.',
+  },
+  remove: {
+    question: 'Excluir esta rota? Ela é apagada de vez, e não dá para desfazer.',
+    confirm: 'Sim, excluir',
+    confirming: 'Excluindo…',
+    failed: 'Não foi possível excluir a rota. Tente de novo.',
+  },
+};
+
+// A ação que a pessoa confirmou, com a rota em que ela vale.
+interface ConfirmedAction {
+  action: RouteAction;
+  routeId: string;
+}
+
+// O roteador liga o `input()` `route` a tudo o que tiver esse nome: a chave do `resolve`, que
+// traz a rota, e também um `?route=` da URL, que traz um texto (ou uma lista de textos, se vier
+// repetido). Só o objeto é a rota do resolver: qualquer outro valor é como rota nenhuma.
+function toRouteToEdit(value: unknown): FixedRoute | undefined {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as FixedRoute)
+    : undefined;
+}
+
 // A mesma tela publica a rota nova (`/minhas-rotas/nova`) e edita a que já existe
 // (`/minhas-rotas/<id>/editar`): os campos e as regras deles são os mesmos (US11, "Editar a rota").
 @Component({
   selector: 'app-route-form',
-  imports: [ReactiveFormsModule, FormField, WeekdayPicker, WeekdaysPipe],
+  imports: [ReactiveFormsModule, RouterLink, FormField, WeekdayPicker, WeekdaysPipe],
   templateUrl: './route-form.html',
   host: { class: 'mx-auto flex w-full max-w-md flex-col gap-6' },
 })
 export class RouteForm {
   // A rota a editar, que o `fixedRouteResolver` busca antes de a tela abrir e o roteador entrega
   // pelo nome da chave do `resolve` (`withComponentInputBinding()`, architecture.md §4). Sem ela, a
-  // tela é a de publicar (US11, CA5).
-  readonly route = input<FixedRoute>();
+  // tela é a de publicar (US11, CA5): por isso o `transform` só deixa passar a rota do resolver, e
+  // `/minhas-rotas/nova?route=x` continua sendo a tela de publicar.
+  readonly route = input<FixedRoute | undefined, unknown>(undefined, { transform: toRouteToEdit });
 
   // Os textos do modo em que a tela abriu: editar, quando a rota chega, ou publicar.
   protected readonly texts = computed(() => (this.route() ? EDIT_TEXTS : PUBLISH_TEXTS));
@@ -217,6 +276,57 @@ export class RouteForm {
     );
   });
 
+  // A pergunta aberta: a ação que a pessoa tocou e que ainda não confirmou (US11, CA9 e CA10). É
+  // uma de cada vez: a pergunta entra no lugar dos dois botões, "Encerrar rota" e "Excluir rota".
+  protected readonly askedAction = signal<RouteAction | undefined>(undefined);
+
+  // Os textos da pergunta aberta.
+  protected readonly askedTexts = computed(() => {
+    const action = this.askedAction();
+    return action ? ACTION_TEXTS[action] : undefined;
+  });
+
+  // Cada toque em "Sim, encerrar" ou em "Sim, excluir" vira um envio, como o do formulário, e o
+  // `exhaustMap` também não cancela o que está em andamento. "Manter a rota" apaga a confirmação, e
+  // com ela o resultado: o aviso do envio que falhou some junto com a pergunta (CA11).
+  private readonly confirmedAction = signal<ConfirmedAction | undefined>(undefined);
+
+  // Todo envio começa sem resultado, inclusive a nova confirmação depois de `failed`: assim o
+  // `acting` vale desde o toque, e o aviso anterior some.
+  protected readonly actionResult = toSignal(
+    toObservable(this.confirmedAction).pipe(
+      exhaustMap((confirmed) =>
+        confirmed ? this.perform(confirmed).pipe(startWith(undefined)) : of(undefined),
+      ),
+    ),
+  );
+
+  // Do toque na confirmação até "Minhas rotas" abrir, o botão mostra "Encerrando…" ou "Excluindo…"
+  // e fica bloqueado (CA11). A rota encerrada ou excluída continua bloqueando: a navegação ainda
+  // está em andamento. A falha libera o botão para a nova confirmação.
+  protected readonly acting = computed(() => {
+    const result = this.actionResult();
+    return (
+      this.confirmedAction() !== undefined &&
+      (result === undefined || result.status === 'closed' || result.status === 'removed')
+    );
+  });
+
+  // Uma gravação de cada vez. Enquanto a edição é salva ou a rota é encerrada ou excluída, nenhum
+  // outro botão da tela que grava responde: duas gravações disputariam a mesma linha, e o `PUT` da
+  // edição, que leva o estado lido quando a tela abriu, reabriria a rota recém-encerrada. "Manter a
+  // rota" também espera, porque desistir não desfaz o que já foi enviado.
+  protected readonly busy = computed(() => this.submitting() || this.acting());
+
+  private readonly injector = inject(Injector);
+
+  // Os elementos que recebem o foco quando o botão tocado sai da tela: a pergunta, quando ela
+  // entra no lugar dos dois botões, e cada um deles, quando a pergunta fecha.
+  private readonly confirmationQuestion =
+    viewChild<ElementRef<HTMLElement>>('confirmationQuestion');
+  private readonly closeTrigger = viewChild<ElementRef<HTMLElement>>('closeTrigger');
+  private readonly removeTrigger = viewChild<ElementRef<HTMLElement>>('removeTrigger');
+
   constructor() {
     // O bairro achado pelo CEP vai para o campo Bairro, que continua editável (CA8, ID13). Cortado
     // no limite do campo, para não ligar o erro sem mensagem do `maxlength`. O campo fica alterado,
@@ -231,9 +341,8 @@ export class RouteForm {
     });
 
     // A tela de editar abre com os dados da rota que o resolver buscou, e com o CEP em branco: ele
-    // só ajuda a achar o bairro e não é gravado (US11, CA5). O `reset` também tira as marcas de
-    // campo tocado, para a rota que chega depois de outra (dois endereços de editar seguidos) não
-    // herdar os avisos da anterior.
+    // só ajuda a achar o bairro e não é gravado (US11, CA5). O `reset` põe os valores e deixa os
+    // campos sem marca de tocado: a tela abre sem aviso nenhum.
     effect(() => {
       const route = this.route();
       if (route) {
@@ -261,6 +370,17 @@ export class RouteForm {
         this.router.navigate(['/minhas-rotas'], { queryParams: { aviso: 'rota-salva' } });
       }
     });
+
+    // Encerrada ou excluída a rota, a pessoa também volta para "Minhas rotas", com o aviso "Rota
+    // encerrada" ou "Rota excluída" (US11, CA9 e CA10).
+    effect(() => {
+      const result = this.actionResult();
+      if (result?.status === 'closed') {
+        this.router.navigate(['/minhas-rotas'], { queryParams: { aviso: 'rota-encerrada' } });
+      } else if (result?.status === 'removed') {
+        this.router.navigate(['/minhas-rotas'], { queryParams: { aviso: 'rota-excluida' } });
+      }
+    });
   }
 
   // A publicação da rota nova ou a gravação da rota editada: nos dois casos, quem fala com o
@@ -269,6 +389,47 @@ export class RouteForm {
     return submission.action === 'update'
       ? this.fixedRoutes.update(submission.route)
       : this.fixedRoutes.publish(submission.route);
+  }
+
+  // O encerramento ou a exclusão da rota: também é o Service que fala com o servidor, e devolve a
+  // falha e a rota que não foi achada como resultado.
+  private perform({
+    action,
+    routeId,
+  }: ConfirmedAction): Observable<FixedRouteClosing | FixedRouteRemoval> {
+    return action === 'close' ? this.fixedRoutes.close(routeId) : this.fixedRoutes.remove(routeId);
+  }
+
+  // O primeiro toque, em "Encerrar rota" ou em "Excluir rota", só abre a pergunta: nada é enviado
+  // (US11, CA9 e CA10). O botão tocado sai da tela, e o foco vai para a pergunta: quem usa o
+  // teclado continua dali, e o leitor de tela a lê.
+  protected ask(action: RouteAction): void {
+    this.askedAction.set(action);
+    this.focusOnceRendered(this.confirmationQuestion);
+  }
+
+  // O segundo toque, em "Sim, encerrar" ou em "Sim, excluir", envia (US11, CA9 e CA10).
+  protected confirm(): void {
+    const action = this.askedAction();
+    const route = this.route();
+    if (action && route) {
+      this.confirmedAction.set({ action, routeId: route.id });
+    }
+  }
+
+  // "Manter a rota" fecha a pergunta sem enviar nada (US11, CA11). O foco volta para o botão que a
+  // tinha aberto.
+  protected keep(): void {
+    const action = this.askedAction();
+    this.askedAction.set(undefined);
+    this.confirmedAction.set(undefined);
+    this.focusOnceRendered(action === 'remove' ? this.removeTrigger : this.closeTrigger);
+  }
+
+  // O foco só pode ir para o elemento depois de a tela ser desenhada de novo: no instante do
+  // toque, ele ainda não existe.
+  private focusOnceRendered(target: Signal<ElementRef<HTMLElement> | undefined>): void {
+    afterNextRender({ write: () => target()?.nativeElement.focus() }, { injector: this.injector });
   }
 
   // O que vai para o envio são os campos da rota. O CEP fica de fora: ele só ajuda a achar o bairro

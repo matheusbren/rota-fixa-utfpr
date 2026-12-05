@@ -21,6 +21,8 @@ import {
   isActiveRoutesSearchOf,
   isCampusesList,
   isRouteById,
+  isRouteCloseOf,
+  isRouteRemovalOf,
   isRouteUpdateOf,
   whenRequested,
 } from '../../../core/data/testing/fixed-routes-requests';
@@ -97,6 +99,62 @@ const EDIT_CONFLICT_MESSAGE =
 
 // O aviso da gravação da edição que falhou (US11, CA8).
 const SAVE_FAILED = 'Não foi possível salvar as alterações. Tente de novo.';
+
+// Uma das duas ações que ficam abaixo do formulário de editar e tiram a rota da lista: os textos
+// dela, como estão na spec (US11, CA9 a CA11), e o papel do servidor na confirmação.
+interface RouteActionCase {
+  trigger: string;
+  question: string;
+  confirm: string;
+  confirming: string;
+  failed: string;
+  // A requisição que a confirmação envia, o corpo dela e as linhas que o banco devolve.
+  isRequest: (request: HttpRequest<unknown>) => boolean;
+  body: unknown;
+  answer: FixedRouteRow[];
+  // Para onde a pessoa vai depois, e o aviso que ela vê lá.
+  doneUrl: string;
+  doneNotice: string;
+}
+
+// Encerrar guarda a rota no histórico: o `PATCH` muda o estado e põe a data do encerramento, o
+// instante do toque, em ISO 8601 (CA9). Excluir apaga a linha: o `DELETE` não tem corpo (CA10).
+const ROUTE_ACTIONS: RouteActionCase[] = [
+  {
+    trigger: 'Encerrar rota',
+    question: 'Encerrar esta rota? Ela sai da sua lista e fica guardada no histórico.',
+    confirm: 'Sim, encerrar',
+    confirming: 'Encerrando…',
+    failed: 'Não foi possível encerrar a rota. Tente de novo.',
+    isRequest: isRouteCloseOf('rota-a-editar'),
+    body: {
+      status: 'closed',
+      closed_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
+    },
+    answer: [{ ...ROUTE_TO_EDIT, status: 'closed', closed_at: '2026-12-05T18:30:15+00:00' }],
+    doneUrl: '/minhas-rotas?aviso=rota-encerrada',
+    doneNotice: 'Rota encerrada',
+  },
+  {
+    trigger: 'Excluir rota',
+    question: 'Excluir esta rota? Ela é apagada de vez, e não dá para desfazer.',
+    confirm: 'Sim, excluir',
+    confirming: 'Excluindo…',
+    failed: 'Não foi possível excluir a rota. Tente de novo.',
+    isRequest: isRouteRemovalOf('rota-a-editar'),
+    body: null,
+    answer: [ROUTE_TO_EDIT],
+    doneUrl: '/minhas-rotas?aviso=rota-excluida',
+    doneNotice: 'Rota excluída',
+  },
+];
+
+// Os dois botões que abrem as perguntas, na ordem da tela, e o que fecha qualquer uma delas.
+const ACTION_TRIGGERS = ROUTE_ACTIONS.map(({ trigger }) => trigger);
+const KEEP_ROUTE = 'Manter a rota';
+
+// O que a tela mostra quando o servidor não acha a rota a encerrar ou a excluir (US11, CA11).
+const ROUTE_GONE = 'Não achamos esta rota. Ela pode já ter sido encerrada ou excluída.';
 
 // O id de outra conta: a rota dela não abre na tela de editar de quem entrou (US11, CA12).
 const ACCOUNT_B = 'b84d0e7a-2c91-4f5e-a6d3-1e9c7b4a2f68';
@@ -333,6 +391,27 @@ describe('RouteForm', () => {
   // ... e o do formulário de editar (US11, CA5).
   function saveButton(): HTMLButtonElement | undefined {
     return buttonNamed('Salvar alterações');
+  }
+
+  // Os botões do palco que ficam fora do formulário, pelo texto e na ordem da tela: os das duas
+  // ações da tela de editar e os da confirmação delas (US11, CA9 e CA10). Dentro do formulário, o
+  // único botão é o de enviar.
+  function actionButtons(): string[] {
+    return Array.from(page.querySelectorAll<HTMLButtonElement>('main button'))
+      .filter((button) => !button.closest('form'))
+      .map((button) => button.textContent?.trim() ?? '');
+  }
+
+  // O parágrafo do palco achado pelo texto, como a pergunta de uma confirmação.
+  function paragraph(text: string): HTMLParagraphElement | undefined {
+    return Array.from(page.querySelectorAll<HTMLParagraphElement>('main p')).find(
+      (element) => element.textContent?.trim() === text,
+    );
+  }
+
+  // O aviso de erro do palco, que o leitor de tela anuncia sozinho (`role="alert"`).
+  function alertText(): string | undefined {
+    return page.querySelector('main [role="alert"]')?.textContent?.trim();
   }
 
   // Nenhum campo marcado como inválido e nenhum aviso do formulário.
@@ -1197,9 +1276,10 @@ describe('RouteForm', () => {
     await answerMyRoutesList([ROUTE_TO_EDIT]);
 
     // O toque começa a navegação, que espera o resolver: o teste responde a ele antes de esperar
-    // o app parar.
+    // o app parar. O nome do link começa por "Editar" e diz, para o leitor de tela, de qual rota
+    // ele é.
     const editLink = Array.from(page.querySelectorAll<HTMLAnchorElement>('main li a')).find(
-      (link) => link.textContent?.trim() === 'Editar',
+      (link) => link.textContent?.trim().startsWith('Editar'),
     );
     expect(editLink, 'link "Editar"').toBeDefined();
     editLink?.click();
@@ -1245,6 +1325,25 @@ describe('RouteForm', () => {
     expect(saveButton(), 'sem o botão "Salvar alterações"').toBeUndefined();
     expect(submitButton()?.disabled, 'botão "Publicar rota" desligado').toBe(true);
   });
+
+  // US11, CA5: `/minhas-rotas/nova` é sempre a tela de publicar. O roteador liga o `input()`
+  // `route` também a um `?route=` da URL (`withComponentInputBinding()`), que traz um texto, ou uma
+  // lista de textos se vier repetido. Nenhum dos dois é a rota do resolver: a tela não vira a de
+  // editar, nem mostra as ações dela.
+  it.each(['?route=x', '?route=a&route=b'])(
+    'abre "Publicar uma rota fixa" em branco, sem virar a tela de editar, em /minhas-rotas/nova%s',
+    async (query) => {
+      await harness.navigateByUrl(`/minhas-rotas/nova${query}`);
+      httpTesting.expectOne(isCampusesList).flush(CAMPUSES);
+      await harness.fixture.whenStable();
+
+      expect(heading()).toBe('Publicar uma rota fixa');
+      expect(formState()).toEqual(BLANK_FORM);
+      expect(saveButton(), 'sem o botão "Salvar alterações"').toBeUndefined();
+      expect(submitButton()?.disabled, 'botão "Publicar rota" desligado').toBe(true);
+      expect(actionButtons()).toEqual([]);
+    },
+  );
 
   // US11, "Editar a rota": as regras de cada campo são as da publicação (US04, CA2 a CA8), e valem
   // igual aqui: enquanto houver erro, o botão "Salvar alterações" fica desligado.
@@ -1531,5 +1630,265 @@ describe('RouteForm', () => {
     expect(TestBed.inject(Router).url).toBe(EDIT_URL);
     expect(heading()).toBe('Editar rota');
     expect(formState()).toEqual(EDIT_FORM);
+  });
+
+  // Daqui para baixo, encerrar e excluir a rota (US11, CA9 a CA11): as duas ações da tela de
+  // editar, cada uma com a pergunta de confirmação na própria tela.
+
+  // US11, "Encerrar e excluir a rota": as duas ações ficam abaixo do formulário, e só na tela de
+  // editar. Nenhuma pergunta aparece antes do toque.
+  it('mostra "Encerrar rota" e "Excluir rota" abaixo do formulário de editar, sem pergunta nenhuma, e não os mostra na tela de publicar', async () => {
+    await openEdit();
+
+    expect(actionButtons()).toEqual(ACTION_TRIGGERS);
+    const form = page.querySelector('main form');
+    for (const trigger of ACTION_TRIGGERS) {
+      const button = buttonNamed(trigger);
+      const below =
+        form && button && form.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING;
+      expect(Boolean(below), `"${trigger}" abaixo do formulário`).toBe(true);
+    }
+    for (const { question } of ROUTE_ACTIONS) {
+      expect(paragraph(question), `pergunta "${question}"`).toBeUndefined();
+    }
+
+    await openFromMenu();
+
+    expect(heading()).toBe('Publicar uma rota fixa');
+    expect(actionButtons()).toEqual([]);
+  });
+
+  // Uma gravação de cada vez: enquanto a edição é gravada, a rota não pode ser encerrada nem
+  // excluída ao mesmo tempo, senão as duas gravações disputariam a mesma linha. Aqui a conferência
+  // das rotas ativas fica sem conexão: a gravação falha, e os botões voltam.
+  it('bloqueia "Encerrar rota" e "Excluir rota" enquanto a edição é gravada, e os libera quando a gravação termina', async () => {
+    await openEdit();
+    await fillIn('Vagas', '2');
+
+    await tap(saveButton());
+
+    for (const trigger of ACTION_TRIGGERS) {
+      expect(buttonNamed(trigger)?.disabled, `botão "${trigger}" bloqueado`).toBe(true);
+    }
+
+    httpTesting.expectOne(isActiveRoutesSearch).error(new ProgressEvent('error'));
+    await harness.fixture.whenStable();
+
+    expect(alertText()).toBe(SAVE_FAILED);
+    for (const trigger of ACTION_TRIGGERS) {
+      expect(buttonNamed(trigger)?.disabled, `botão "${trigger}" ligado`).toBe(false);
+    }
+  });
+
+  describe.each(ROUTE_ACTIONS)('em "$trigger"', (action) => {
+    // Abre a pergunta da ação, na tela de editar da rota do teste.
+    async function openQuestion(): Promise<void> {
+      await openEdit();
+      await tap(buttonNamed(action.trigger));
+    }
+
+    // US11, CA9 e CA10: o primeiro toque só pergunta. A pergunta entra no lugar dos dois botões,
+    // uma de cada vez, com os botões dela, e nada é enviado. O botão tocado saiu da tela, então o
+    // foco vai para a pergunta: quem usa o teclado continua dali, e o leitor de tela a lê.
+    it('abre a pergunta, com os botões de confirmar e de manter a rota, sem enviar nada', async () => {
+      await openQuestion();
+
+      const question = paragraph(action.question);
+      expect(question, 'pergunta').toBeDefined();
+      expect(actionButtons()).toEqual([action.confirm, KEEP_ROUTE]);
+      expect(buttonNamed(action.confirm)?.disabled, `botão "${action.confirm}" ligado`).toBe(false);
+      expect(buttonNamed(KEEP_ROUTE)?.disabled, `botão "${KEEP_ROUTE}" ligado`).toBe(false);
+      expect(document.activeElement, 'foco na pergunta').toBe(question);
+      expectNoMessages();
+      httpTesting.expectNone(isWrite);
+      expect(TestBed.inject(Router).url).toBe(EDIT_URL);
+    });
+
+    // US11, CA11: desistir fecha a pergunta e não envia nada. Os campos continuam como a pessoa os
+    // deixou, e os dois botões voltam. O foco volta para o botão que tinha aberto a pergunta.
+    it('fecha a pergunta em "Manter a rota", sem enviar nada e com os campos como estavam', async () => {
+      await openEdit();
+      await fillIn('Bairro', 'Vila Carli');
+      await fillIn('Vagas', '2');
+      const changed = formState();
+      await tap(buttonNamed(action.trigger));
+
+      await tap(buttonNamed(KEEP_ROUTE));
+
+      expect(paragraph(action.question), 'pergunta').toBeUndefined();
+      expect(actionButtons()).toEqual(ACTION_TRIGGERS);
+      expect(document.activeElement, `foco em "${action.trigger}"`).toBe(
+        buttonNamed(action.trigger),
+      );
+      httpTesting.expectNone(isWrite);
+      expect(formState()).toEqual(changed);
+      expect(TestBed.inject(Router).url).toBe(EDIT_URL);
+    });
+
+    // US11, CA9 e CA10: confirmar envia a requisição da ação. O teste faz o papel do banco, que
+    // devolve a linha atingida. De volta a "Minhas rotas", a pessoa vê o aviso, e a lista, buscada
+    // de novo, já vem sem a rota: aqui, só com a outra rota ativa da conta.
+    it('envia ao confirmar e volta para "Minhas rotas" com o aviso, e a lista vem sem a rota', async () => {
+      await openQuestion();
+
+      await tap(buttonNamed(action.confirm));
+
+      const request = httpTesting.expectOne(action.isRequest);
+      expect(request.request.body).toEqual(action.body);
+
+      request.flush(action.answer);
+      await harness.fixture.whenStable();
+      await answerMyRoutesList([OTHER_ACTIVE_ROUTE]);
+
+      expect(TestBed.inject(Router).url).toBe(action.doneUrl);
+      expect(heading()).toBe('Minhas rotas');
+      expect(page.querySelector('main [role="status"]')?.textContent?.trim()).toBe(
+        action.doneNotice,
+      );
+      expect(
+        Array.from(page.querySelectorAll('main li button > :first-child')).map((title) =>
+          title.textContent?.trim(),
+        ),
+      ).toEqual(['Vila Carli → Guarapuava']);
+    });
+
+    // US11, CA11: do toque na confirmação até "Minhas rotas" abrir, um segundo toque não envia de
+    // novo. Primeiro o servidor ainda não respondeu; depois já respondeu, mas a lista ainda não
+    // abriu. Nesse meio-tempo não dá para desistir (a requisição já saiu) nem para salvar a edição
+    // (as duas gravações disputariam a mesma linha).
+    it('mostra o verbo no gerúndio e bloqueia os botões enquanto a resposta não chega, sem enviar duas vezes', async () => {
+      await openQuestion();
+      // O botão é guardado antes do toque, porque o rótulo dele muda durante o envio.
+      const button = buttonNamed(action.confirm);
+      await tap(button);
+      const request = httpTesting.expectOne(action.isRequest);
+
+      expect(button?.textContent?.trim()).toBe(action.confirming);
+      expect(button?.disabled, 'botão bloqueado').toBe(true);
+      expect(buttonNamed(KEEP_ROUTE)?.disabled, `botão "${KEEP_ROUTE}" bloqueado`).toBe(true);
+      expect(saveButton()?.disabled, 'botão "Salvar alterações" bloqueado').toBe(true);
+
+      await tap(button);
+      httpTesting.expectNone(isWrite);
+
+      // A resposta chega, e a tela é desenhada antes de a navegação para "Minhas rotas" terminar.
+      request.flush(action.answer);
+      harness.fixture.detectChanges();
+
+      expect(heading()).toBe('Editar rota');
+      expect(button?.textContent?.trim()).toBe(action.confirming);
+      expect(button?.disabled, 'botão bloqueado').toBe(true);
+
+      await tap(button);
+      httpTesting.expectNone(isWrite);
+      await answerMyRoutesList();
+      expect(TestBed.inject(Router).url).toBe(action.doneUrl);
+    });
+
+    // US11, CA11: a rota já tinha sido encerrada ou excluída em outra aba. O servidor não acha a
+    // linha e responde com a lista vazia: a tela avisa e oferece o caminho para "Minhas rotas". Não
+    // há mais o que confirmar nem o que encerrar ou excluir.
+    it('avisa que não achou a rota e mostra o link "Minhas rotas" quando o servidor responde com a lista vazia', async () => {
+      await openQuestion();
+      await tap(buttonNamed(action.confirm));
+
+      httpTesting.expectOne(action.isRequest).flush([]);
+      await harness.fixture.whenStable();
+
+      expect(alertText()).toBe(ROUTE_GONE);
+      expect(
+        Array.from(page.querySelectorAll('main a')).map((link) => [
+          link.textContent?.trim(),
+          link.getAttribute('href'),
+        ]),
+      ).toEqual([['Minhas rotas', '/minhas-rotas']]);
+      expect(paragraph(action.question), 'pergunta').toBeUndefined();
+      expect(actionButtons()).toEqual([]);
+      expect(TestBed.inject(Router).url).toBe(EDIT_URL);
+    });
+
+    // US11, CA11: a gravação falha sem conexão (o navegador nem recebe resposta) ou com erro do
+    // servidor. A tela fica onde está, com a pergunta aberta e os campos como a pessoa os deixou,
+    // e a nova confirmação é uma nova gravação, que pode dar certo.
+    it.each(FAILURES)(
+      'avisa que não deu certo quando a gravação fica %s, mantém os campos e envia de novo na nova confirmação',
+      async (_, fail) => {
+        await openEdit();
+        await fillIn('Vagas', '2');
+        const changed = formState();
+        await tap(buttonNamed(action.trigger));
+        // O botão é guardado antes do toque, porque o rótulo dele muda durante o envio.
+        const button = buttonNamed(action.confirm);
+        await tap(button);
+
+        fail(httpTesting.expectOne(action.isRequest));
+        await harness.fixture.whenStable();
+
+        expect(alertText()).toBe(action.failed);
+        expect(paragraph(action.question), 'pergunta').toBeDefined();
+        expect(TestBed.inject(Router).url).toBe(EDIT_URL);
+        expect(formState()).toEqual(changed);
+        expect(button?.textContent?.trim()).toBe(action.confirm);
+        expect(button?.disabled, `botão "${action.confirm}" ligado`).toBe(false);
+        expect(buttonNamed(KEEP_ROUTE)?.disabled, `botão "${KEEP_ROUTE}" ligado`).toBe(false);
+
+        await tap(button);
+        const retry = httpTesting.expectOne(action.isRequest);
+
+        // A nova confirmação é uma gravação em andamento como a primeira: o aviso da falha
+        // anterior some.
+        expect(alertText()).toBeUndefined();
+        expect(button?.textContent?.trim()).toBe(action.confirming);
+        expect(button?.disabled, 'botão bloqueado').toBe(true);
+
+        retry.flush(action.answer);
+        await harness.fixture.whenStable();
+        await answerMyRoutesList();
+
+        expect(TestBed.inject(Router).url).toBe(action.doneUrl);
+      },
+    );
+
+    // US11, CA11: o aviso é da confirmação que falhou. Quem desiste depois da falha fecha a
+    // pergunta com o aviso dela, e a pergunta aberta de novo vem sem ele.
+    it('tira o aviso da falha em "Manter a rota", e a pergunta aberta de novo vem sem ele', async () => {
+      await openQuestion();
+      await tap(buttonNamed(action.confirm));
+      httpTesting.expectOne(action.isRequest).error(new ProgressEvent('error'));
+      await harness.fixture.whenStable();
+      expect(alertText()).toBe(action.failed);
+
+      await tap(buttonNamed(KEEP_ROUTE));
+
+      expect(alertText()).toBeUndefined();
+      expect(actionButtons()).toEqual(ACTION_TRIGGERS);
+
+      await tap(buttonNamed(action.trigger));
+
+      expect(paragraph(action.question), 'pergunta').toBeDefined();
+      expect(alertText()).toBeUndefined();
+      httpTesting.expectNone(isWrite);
+    });
+
+    // Uma gravação de cada vez: com a pergunta aberta, quem toca em "Salvar alterações" grava a
+    // edição, e a confirmação espera. Aqui a conferência das rotas ativas fica sem conexão: a
+    // gravação falha, e os botões da pergunta voltam.
+    it('bloqueia os botões da pergunta enquanto a edição é gravada', async () => {
+      await openQuestion();
+
+      await tap(saveButton());
+
+      expect(buttonNamed(action.confirm)?.disabled, `botão "${action.confirm}" bloqueado`).toBe(
+        true,
+      );
+      expect(buttonNamed(KEEP_ROUTE)?.disabled, `botão "${KEEP_ROUTE}" bloqueado`).toBe(true);
+
+      httpTesting.expectOne(isActiveRoutesSearch).error(new ProgressEvent('error'));
+      await harness.fixture.whenStable();
+
+      expect(buttonNamed(action.confirm)?.disabled, `botão "${action.confirm}" ligado`).toBe(false);
+      expect(buttonNamed(KEEP_ROUTE)?.disabled, `botão "${KEEP_ROUTE}" ligado`).toBe(false);
+      httpTesting.expectNone(isWrite);
+    });
   });
 });

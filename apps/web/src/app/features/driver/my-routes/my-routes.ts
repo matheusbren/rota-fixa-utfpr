@@ -4,25 +4,31 @@ import { Router, RouterLink } from '@angular/router';
 import { of, startWith, switchMap } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { FixedRoutesService } from '../../../core/data/fixed-routes.service';
+import { WeekdaysPipe } from '../../../shared/pipes/weekdays.pipe';
 import { Banner } from '../../../shared/ui/banner/banner';
 import { RouteCard } from './route-card/route-card';
 
-// O texto de cada aviso que a tela de editar pede ao voltar para cá, pelo valor do `?aviso` da URL
-// (US11, CA6). É um `Map`, e não um objeto: o valor vem da URL, e num objeto um nome como
-// `constructor` acharia o que todo objeto do JavaScript já tem.
-const NOTICES = new Map([['rota-salva', 'Alterações salvas']]);
+// O texto de cada aviso que a tela de editar pede ao voltar para cá, pelo valor do `?aviso` da URL:
+// depois de salvar a edição (US11, CA6), de encerrar a rota (CA9) e de excluí-la (CA10). É um
+// `Map`, e não um objeto: o valor vem da URL, e num objeto um nome como `constructor` acharia o que
+// todo objeto do JavaScript já tem.
+const NOTICES = new Map([
+  ['rota-salva', 'Alterações salvas'],
+  ['rota-encerrada', 'Rota encerrada'],
+  ['rota-excluida', 'Rota excluída'],
+]);
 
 @Component({
   selector: 'app-my-routes',
-  imports: [RouterLink, Banner, RouteCard],
+  imports: [RouterLink, Banner, RouteCard, WeekdaysPipe],
   templateUrl: './my-routes.html',
   host: { class: 'mx-auto flex w-full max-w-md flex-col gap-6' },
 })
 export class MyRoutes {
-  // O `?aviso` da URL, que só a tela de editar põe, ao voltar para cá depois de salvar (US11, CA6).
-  // Chega pelo roteador, que liga o input pelo nome do parâmetro (`withComponentInputBinding()`),
-  // como o `?publicada` da tela da rota: por isso o nome é o da URL, em português (architecture.md
-  // §4).
+  // O `?aviso` da URL, que só a tela de editar põe, ao voltar para cá depois de salvar, de encerrar
+  // ou de excluir a rota (US11, CA6, CA9 e CA10). Chega pelo roteador, que liga o input pelo nome
+  // do parâmetro (`withComponentInputBinding()`), como o `?publicada` da tela da rota: por isso o
+  // nome é o da URL, em português (architecture.md §4).
   readonly aviso = input<string>();
 
   // O aviso a mostrar. O texto nunca vem da URL: um valor que a tela não conhece não mostra nada.
