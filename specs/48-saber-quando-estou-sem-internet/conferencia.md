@@ -2,7 +2,7 @@
 
 O CA9 não tem teste automatizado: o service worker não roda nos testes nem no `ng serve`. A prova
 é esta conferência, que tem duas partes. A parte 1 foi feita na máquina, no build de produção. A
-parte 2 é no celular, com o app publicado, e depende da publicação da Atividade 16 (Issue #55).
+parte 2 foi feita no celular, com o app publicado (Issue #55).
 
 ## Parte 1 — na máquina, no build de produção (05/12/2026)
 
@@ -95,16 +95,31 @@ saiu, e as fontes continuaram na tela: vieram do cache do próprio navegador, gu
 com internet. Num aparelho que não as tenha guardado, o app abre com a fonte do aparelho, e os
 ícones podem aparecer como texto. Não é o que o CA9 pede, e virou a Issue #53.
 
-## Parte 2 — no celular, com o app publicado
+## Parte 2 — no celular, com o app publicado (05/12/2026)
 
-Pendente: depende da release e da publicação (Atividade 16). Quem faz é o Matheus, com a conta
-dele. O resultado entra no repositório pela Issue #55, num PR de manutenção, e os prints também
-vão para a entrega da atividade.
+Feita pelo Guilherme Bondezan, com a conta dele no app (o e-mail institucional), depois da release
+(#60) e da publicação em https://rota-fixa-utfpr.onrender.com. O aparelho é um Xiaomi Redmi Note
+12, com Android, e o navegador é o Chrome. O app foi instalado pelo menu do Chrome. Os prints estão
+na pasta `conferencia/`, com o prefixo `celular-`. Eles vieram do celular pelo WhatsApp, que os
+reduziu para 720 × 1600.
 
-| Passo                                                                                      | Esperado                                                                      | Resultado |
-| ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- | --------- |
-| 1. Abrir o endereço público no celular, entrar e instalar o app pelo menu do navegador     | O app aparece na tela inicial (print da Atividade 16)                         |           |
-| 2. Com internet, abrir "Minhas rotas" e a tela de publicar rota; depois ligar o modo avião | O aviso do CA1 aparece, e "Publicar rota" fica desligado, com a frase (CA5)   |           |
-| 3. Fechar o app e abrir de novo pelo ícone, ainda em modo avião                            | O app abre com a casca e o aviso, e não com a tela de erro do navegador (CA9) |           |
-| 4. Desligar o modo avião, sem fechar o app                                                 | O aviso some, e os botões voltam (CA3 e CA7)                                  |           |
-| 5. Mais de uma hora depois de entrar, abrir o app pelo ícone em modo avião                 | A tela "Entrar", com o aviso, em menos de um segundo (CA9, token vencido)     |           |
+**O passo 5 não esperou uma hora.** Com o modo avião já ligado, o relógio do celular foi adiantado
+duas horas; por isso o print 5 mostra 20:59. Para o app dá no mesmo: o SDK do Supabase decide se o
+token venceu comparando a validade dele com o relógio do aparelho (`Date.now()`). Com o token
+vencido, o app passa pelo mesmo caminho do passo 8 da parte 1, em que o SDK tenta renovar o token
+sem internet. A diferença é que aqui a sessão é de uma conta de verdade.
+
+| Passo                                                                                      | Esperado                                                                      | Resultado                                                                                                                                                                                                                                                                                                                |
+| ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1. Abrir o endereço público no celular, entrar e instalar o app pelo menu do navegador     | O app aparece na tela inicial (print da Atividade 16)                         | O ícone "Rota Fixa", com a placa amarela, apareceu na tela inicial ([print 1](conferencia/celular-1-app-instalado.jpg))                                                                                                                                                                                                  |
+| 2. Com internet, abrir "Minhas rotas" e a tela de publicar rota; depois ligar o modo avião | O aviso do CA1 aparece, e "Publicar rota" fica desligado, com a frase (CA5)   | Feito numa aba do Chrome, e não no app instalado. O aviso do CA1 apareceu no alto da tela, e "Publicar rota" ficou desligado, com a frase e o formulário preenchido. O print está rolado até o fim do formulário e não mostra o aviso ([print 2](conferencia/celular-2-publicar-rota-sem-internet.jpg))                  |
+| 3. Fechar o app e abrir de novo pelo ícone, ainda em modo avião                            | O app abre com a casca e o aviso, e não com a tela de erro do navegador (CA9) | O app instalado abriu em "Minhas rotas", com a casca e o aviso do CA1. A lista não carregou: apareceu "Não foi possível carregar as suas rotas. Tente de novo.", com "Tentar de novo" desligado e a frase (CA6), e sem a faixa de erro junto (CA8) ([print 3](conferencia/celular-3-aberto-pelo-icone-sem-internet.jpg)) |
+| 4. Desligar o modo avião, sem fechar o app                                                 | O aviso some, e os botões voltam (CA3 e CA7)                                  | O aviso sumiu, e os botões voltaram. Sem print                                                                                                                                                                                                                                                                           |
+| 5. Mais de uma hora depois de entrar, abrir o app pelo ícone em modo avião                 | A tela "Entrar", com o aviso, em menos de um segundo (CA9, token vencido)     | Com o relógio adiantado (ver acima), o app instalado abriu na tela "Entrar", com o aviso do CA1 e "Entrar" desligado, com a frase. Não houve tela em branco: a tela abriu na hora, mas o tempo não foi cronometrado ([print 5](conferencia/celular-5-token-vencido-sem-internet.jpg))                                    |
+
+### O que isto prova
+
+- **CA9 no app instalado no celular**, com uma conta de verdade: sem internet, o app abre com a
+  casca e o aviso do CA1, e não com a tela de erro do navegador nem com uma tela em branco, tanto
+  com o token válido (passo 3) quanto com o token vencido (passo 5).
+- De quebra, no celular: CA5 (passo 2), CA6 e CA8 (passo 3), e CA3 e CA7 (passo 4).
