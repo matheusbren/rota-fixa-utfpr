@@ -77,17 +77,27 @@ falha. A rota que não existe abre a página não encontrada, e não chega aqui 
       Não foi possível carregar a rota. Tente de novo.
     </p>
   }
-  <button
-    type="button"
-    class="btn btn-primary w-full text-button focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:bg-disabled disabled:text-text-disabled"
-    [disabled]="searching"
-    (click)="retry()"
-  >
-    @if (searching) {
-      <span class="loading loading-spinner" aria-hidden="true"></span>
-      Buscando…
-    } @else {
-      Tentar de novo
+  <!-- Sem internet, o botão também fica desligado e aponta para a frase que diz por quê, logo abaixo
+  dele (US20, CA6). A nova busca em andamento continua bloqueando-o quando a conexão volta (CA7). -->
+  <div class="flex flex-col gap-3">
+    <button
+      type="button"
+      class="btn btn-primary w-full text-button focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:bg-disabled disabled:text-text-disabled"
+      [disabled]="searching || !online()"
+      [attr.aria-describedby]="online() ? null : 'route-detail-retry-offline-hint'"
+      (click)="retry()"
+    >
+      @if (searching) {
+        <span class="loading loading-spinner" aria-hidden="true"></span>
+        Buscando…
+      } @else {
+        Tentar de novo
+      }
+    </button>
+    @if (!online()) {
+      <p id="route-detail-retry-offline-hint" class="text-caption text-text-muted">
+        {{ offlineActionHint }}
+      </p>
     }
-  </button>
+  </div>
 }

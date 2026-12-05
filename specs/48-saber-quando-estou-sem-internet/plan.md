@@ -85,7 +85,7 @@ Guilherme:            Tarefa 2 (depois da Tarefa 1 estar na branch)
   - Arquivos previstos: `features/driver/route-form/route-form.ts`, `.html` e `.spec.ts`.
   - Não mexe em: `features/auth/`.
 
-- [ ] **Tarefa 4 — Desligar o "Tentar de novo"**
+- [x] **Tarefa 4 — Desligar o "Tentar de novo"**
   - Cobre: CA6 e CA7 (listas)
   - Teste primeiro: em `my-routes.spec.ts` e `route-detail.spec.ts`, com a busca falhando, o
     evento `offline` desliga "Tentar de novo" e mostra a frase; o evento `online` religa. Falham

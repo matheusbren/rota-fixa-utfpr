@@ -4,8 +4,10 @@ import { Router, RouterLink } from '@angular/router';
 import { of, startWith, switchMap } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { FixedRoutesService } from '../../../core/data/fixed-routes.service';
+import { ConnectivityService } from '../../../core/http/connectivity.service';
 import { WeekdaysPipe } from '../../../shared/pipes/weekdays.pipe';
 import { Banner } from '../../../shared/ui/banner/banner';
+import { OFFLINE_ACTION_HINT } from '../../../shared/ui/offline-banner/offline-banner';
 import { RouteCard } from './route-card/route-card';
 
 // O texto de cada aviso que a tela de editar pede ao voltar para cá, pelo valor do `?aviso` da URL:
@@ -57,6 +59,11 @@ export class MyRoutes {
       ),
     ),
   );
+
+  // Sem internet, "Tentar de novo" fica desligado, com a frase que diz por quê, e volta sozinho com
+  // a conexão (US20, CA6 e CA7).
+  protected readonly online = inject(ConnectivityService).online;
+  protected readonly offlineActionHint = OFFLINE_ACTION_HINT;
 
   protected retry(): void {
     this.attempts.update((count) => count + 1);
