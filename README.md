@@ -35,7 +35,10 @@ As linhas de versão que a equipe segue estão no [docs/architecture.md](docs/ar
 
 ## Em produção
 
-_A partir da Entrega 3._
+O app está no ar em **<https://rota-fixa-utfpr.onrender.com>**. No celular, ele pode ser instalado
+pelo menu do navegador e abre como aplicativo. O Render faz o build e publica de novo a cada merge
+na `main`, e a versão entregue na Entrega 3 é a tag
+[`v1.0.0`](https://github.com/matheusbren/rota-fixa-utfpr/tree/v1.0.0).
 
 ## Instruções de Execução
 
