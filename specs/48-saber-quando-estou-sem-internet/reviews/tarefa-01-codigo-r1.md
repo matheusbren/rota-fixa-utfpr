@@ -3,7 +3,6 @@
 **Veredito:** APROVADO
 
 Diff revisado: `git diff --cached 1feb2d0`, com 6 arquivos, 152 linhas a mais e 3 a menos:
-
 - `core/http/connectivity.service.ts` e `.spec.ts`
 - `shared/ui/offline-banner/offline-banner.ts`
 - `core/layout/app-shell/app-shell.ts`, `.html` e `.spec.ts`
@@ -11,7 +10,6 @@ Diff revisado: `git diff --cached 1feb2d0`, com 6 arquivos, 152 linhas a mais e 
 Os arquivos batem com a lista do plano. Nenhum arquivo de `features/` foi tocado.
 
 Verificação:
-
 - **Testes:** `npm test -- -- --watch=false` passou: 31 arquivos e 411 testes.
 - **Lint:** `npm run lint` não deu resultado no meu ambiente. Saiu "ESLint output (JSON parse failed…)" com exit 2, o que parece vir do invólucro do meu terminal e não do projeto. Rodei `npx ng lint` direto em `apps/web` e o resultado foi "All files pass linting."
 
@@ -20,7 +18,6 @@ Verificação:
 Nenhum.
 
 Itens que conferi contra o `docs/architecture.md` e o `01-angular-strict-rules.md`:
-
 - **Camadas (§3, regra de dependência):**
   - O `ConnectivityService` está em `core/http/` e não importa nada de `features/`.
   - O `OfflineBanner` está em `shared/ui/`, nome já reservado na tabela do §3. Não injeta Service, não tem `input()` e não importa nada do projeto.
@@ -54,7 +51,6 @@ Itens que conferi contra o `docs/architecture.md` e o `01-angular-strict-rules.m
 - O `docs/architecture.md` §3 lista `core/http/` como "authInterceptor, errorInterceptor". A pasta já tinha o `api-status.service.ts` e o `is-api-request.ts`, e agora ganha o `connectivity.service.ts`. Vale atualizar o comentário da árvore numa revisão do documento.
 
 ### Arquivos revisados
-
 - /home/matheus/ATVroni/rota-fixa-utfpr/apps/web/src/app/core/http/connectivity.service.ts
 - /home/matheus/ATVroni/rota-fixa-utfpr/apps/web/src/app/core/http/connectivity.service.spec.ts
 - /home/matheus/ATVroni/rota-fixa-utfpr/apps/web/src/app/shared/ui/offline-banner/offline-banner.ts

@@ -3,7 +3,6 @@
 **Veredito:** APROVADO
 
 Revisei o diff que está no índice, de `git diff --cached 1feb2d0`. São 8 arquivos, com 237 linhas a mais e 6 a menos. Esta rodada mexeu em dois arquivos novos para a tarefa:
-
 - `core/http/api-status.service.ts` (+22 −3)
 - `core/http/api-status.service.spec.ts` (+40)
 
@@ -12,7 +11,6 @@ Ela também pôs dois casos novos em `app-shell.spec.ts`. O resto é igual ao qu
 Os dois arquivos do `ApiStatusService` não estão na lista "Arquivos previstos" do plano. Eles entram por causa do apontamento 1, que foi aceito na triagem (`tarefa-01-decisoes-r1.md`). O lugar da correção foi decidido no despacho.
 
 Verificação:
-
 - **Testes:** `npm test -- -- --watch=false` passou: 31 arquivos e 418 testes. Na rodada 1 eram 411. Os 7 a mais são 5 no `api-status.service.spec.ts` e 2 no `app-shell.spec.ts`.
 - **Lint:** `npx ng lint` em `apps/web` deu "All files pass linting."
 
@@ -54,7 +52,6 @@ O apontamento da rodada 1 está corrigido. Conferi isto contra o `docs/architect
   - sem depender de quando a reação roda.
 
   O prejuízo hoje é pequeno, e só num caso de borda: se a conexão cair, um pedido falhar e a conexão voltar antes de a reação rodar, o `effect` vê `true` antes e depois e não apaga o `offline`. Num app zoneless real a reação roda logo depois do evento `offline`, bem antes de um pedido HTTP falhar. Por isso isto é sugestão e não apontamento. Além disso, o repositório já tem um `effect` que grava signal (`signingOut.set(false)` na casca).
-
 - **Sugestão da rodada 1 que continua valendo:** o teste do CA1 confere a classe `bg-neutral`. A triagem decidiu manter, e não reabro.
 
 ## Observações fora do escopo deste diff
@@ -64,7 +61,6 @@ O apontamento da rodada 1 está corrigido. Conferi isto contra o `docs/architect
   - uma linha no §2.1 sobre quem pode limpar o problema.
 
 ### Arquivos revisados
-
 - /home/matheus/ATVroni/rota-fixa-utfpr/apps/web/src/app/core/http/api-status.service.ts
 - /home/matheus/ATVroni/rota-fixa-utfpr/apps/web/src/app/core/http/api-status.service.spec.ts
 - /home/matheus/ATVroni/rota-fixa-utfpr/apps/web/src/app/core/http/connectivity.service.ts
