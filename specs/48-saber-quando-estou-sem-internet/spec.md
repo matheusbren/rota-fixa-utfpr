@@ -1,6 +1,6 @@
 ---
 issue: 48
-status: rascunho
+status: aprovada
 ---
 
 # US20 — Saber quando estou sem internet
