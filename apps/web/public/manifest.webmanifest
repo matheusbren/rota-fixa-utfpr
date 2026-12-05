@@ -6,7 +6,7 @@
   "display": "standalone",
   "orientation": "portrait",
   "scope": "./",
-  "start_url": "/agenda",
+  "start_url": "/",
   "icons": [
     {
       "src": "icons/icon-192x192.png",
