@@ -55,8 +55,8 @@ do servidor vira na tela.
 
 - [ ] **CA3 — Dado** que a conta A publicou uma rota, **quando** a conta B abre "Minhas rotas",
       **então** a rota da conta A não aparece; **quando** a conta B, ou um visitante que não
-      entrou, abre `/rotas/<id da rota da conta A>`, **então** vê "Não achamos esta rota", sem
-      mensagem de erro e sem a faixa global de erro.
+      entrou, abre `/rotas/<id da rota da conta A>`, **então** vê a página não encontrada, com o
+      endereço mantido na barra, sem mensagem de erro e sem a faixa global de erro (CA17).
 - [ ] **CA4 — Dado** que a conta B chama a API do Supabase direto, sem o app, com o token dela,
       **quando** tenta ler, alterar ou apagar a rota da conta A, **então** a resposta vem vazia
       (`200 []`) e a linha continua igual no banco; **quando** tenta publicar uma rota em nome
@@ -235,7 +235,7 @@ O PRD não registra pontos de desistência para esta história. Eles saíram de 
 
 | Premissa                                                                                                                                                                                                                                                                                                                                                            | Issue que fecha |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| Só o dono lê a linha da rota, inclusive na tela `/rotas/<id>`, que mostra o ponto de encontro (RN17). Quem abre o link da rota de outra pessoa, ou abre sem ter entrado, vê "Não achamos esta rota" (CA3). A leitura por outras pessoas abre com a busca, por uma visão sem o ponto de encontro.                                                                    | #5              |
+| Só o dono lê a linha da rota, inclusive na tela `/rotas/<id>`, que mostra o ponto de encontro (RN17). Quem abre o link da rota de outra pessoa, ou abre sem ter entrado, vê a página não encontrada (CA3, CA17). A leitura por outras pessoas abre com a busca, por uma visão sem o ponto de encontro.                                                              | #5              |
 | Não existe assinatura: nenhuma rota tem passageiro. Por isso a edição aceita qualquer mudança de vagas, de dia e de horário (sem as recusas do 2º e do 3º critérios da US11, RN13), encerrar não encerra assinatura nem avisa ninguém (4º critério, RN12) e excluir apaga qualquer rota minha. Com a assinatura, a rota com passageiro deixa de poder ser excluída. | #6              |
 | O formulário não tem o campo do rateio sugerido (1º critério da US11, RN16): a edição grava o rateio como veio do banco, vazio.                                                                                                                                                                                                                                     | #6              |
 | A conferência de conflito de horário (CA7, e o CA12 da US04) continua no app, antes de gravar, e não no banco: duas requisições da mesma conta ao mesmo tempo passariam.                                                                                                                                                                                            | #20             |
