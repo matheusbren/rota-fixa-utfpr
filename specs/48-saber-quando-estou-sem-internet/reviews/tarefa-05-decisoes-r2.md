@@ -24,3 +24,9 @@ a confirmação dele está no fim deste arquivo.
 | Código, observação: o `architecture.md` ainda diz Vercel                                                                        | Já na Issue #54                                                                                       |
 | Código, observação: o script depende da máquina (o nome `google-chrome` e portas fixas)                                         | Não promovida: o registro diz como repetir, e quem repetir em outro sistema ajusta. Fica anotado aqui |
 | Conformidade: o CA9 no celular continua pendente                                                                                | Previsto no plano: Issue #55                                                                          |
+
+## Confirmação do Matheus
+
+Li esta triagem em 05/12/2026, depois da revisão do Guilherme no PR #58, e assumo cada decisão como minha.
+
+Sobre o desvio da rodada 2: as três correções só deixam o registro mais fiel ao que aconteceu, sem mudar resultado, número ou print. Mantenho as três.

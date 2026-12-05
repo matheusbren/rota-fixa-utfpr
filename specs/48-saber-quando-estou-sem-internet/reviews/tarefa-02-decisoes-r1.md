@@ -16,3 +16,7 @@ lista e podem mudar qualquer destino.
 | Código, sugestão 2: três testes exigem que o `aria-describedby` suma                       | Nas telas de conta, Issue #50. Na Tarefa 3, os testes conferem que a frase saiu das descrições do botão, e a Tarefa 4 nasce assim  |
 | Código, sugestão 3: o `networkEvent` e o `descriptionOf` repetidos nos specs               | Comentário na Issue #33, no fechamento da história                                                                                 |
 | Código, observação: o `architecture.md` não cita o `ConnectivityService` nem a frase única | Commit de documentação da história (§2.1 e §3), como já decidido na Tarefa 1                                                       |
+
+## Confirmação do Matheus
+
+Li esta triagem em 05/12/2026, depois da revisão do Guilherme no PR #58, e assumo cada decisão como minha.

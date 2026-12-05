@@ -31,3 +31,7 @@ O parecer de código da Tarefa 2 sugeriu, para as Tarefas 3 e 4, deixar a frase 
 desapareça (`tarefa-02-decisoes-r1.md`). Na Tarefa 3 a frase já ficava fora de região viva. O
 ajudante `expectOnline` e o teste do formulário inválido foram ajustados pelo orquestrador antes
 de a rodada 1 começar, e os dois revisores leram o resultado.
+
+## Confirmação do Matheus
+
+Li esta triagem em 05/12/2026, depois da revisão do Guilherme no PR #58, e assumo cada decisão como minha.

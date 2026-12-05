@@ -25,3 +25,7 @@ pode mudar qualquer destino.
 | Código, sugestão 5: o contrato do `onNetworkFailure` (sem cancelar a inscrição; ouvinte dentro do `fetch`)               | Issue #57                                                                                                                                 |
 | Código, observação: a casca só reage ao fim da sessão                                                                    | Issue #56                                                                                                                                 |
 | Código, observação: o `npm run lint` da raiz terminou sem mostrar nada                                                   | Não procede: neste ambiente um hook resume a saída dos comandos; o `ng lint` mostra "All files pass linting", e os dois terminam sem erro |
+
+## Confirmação do Matheus
+
+Li esta triagem em 05/12/2026, depois da revisão do Guilherme no PR #58, e assumo cada decisão como minha.

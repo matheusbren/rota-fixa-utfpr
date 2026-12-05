@@ -36,3 +36,7 @@ e com o service worker. Vai para a **Tarefa 6** (a parte da resposta 504).
 | Observação: o `architecture.md` manda publicar na Vercel, e a publicação é no Render                   | Issue #54 (manutenção, documentação), para entrar antes da defesa                                                                                                                                                                                                        |
 | Observação: a branch estava um commit atrás da `develop`, com o `start_url` antigo                     | Feito: a `develop` entrou na branch (`a28b945`), e o build da rodada 2 já sai com o `start_url` na raiz                                                                                                                                                                  |
 | Observação: o primeiro critério de pronto da Issue #53 já passa hoje                                   | Comentário na Issue #53 (feito)                                                                                                                                                                                                                                          |
+
+## Confirmação do Matheus
+
+Li esta triagem em 05/12/2026, depois da revisão do Guilherme no PR #58, e assumo cada decisão como minha.

@@ -20,3 +20,7 @@ no relato da tarefa e pode mudar qualquer destino.
 | Sugestão 3: o `OFFLINE_ACTION_HINT` mora no arquivo do componente sem ser usado por ele           | Fica como está, como o plano decidiu. As Tarefas 2 a 4 conferem lint e build ao importar só a constante                                            |
 | Observação 1: `npm run lint` com "JSON parse failed" no ambiente do revisor                       | Não se reproduz: o implementador e o orquestrador rodam `npm run lint` com "All files pass linting." (o erro vem do filtro do terminal do revisor) |
 | Observação 2: a árvore do `architecture.md` §3 ainda descreve `core/http/` só com os interceptors | Entra no commit de documentação da história, junto com o `connectivity.service.ts`                                                                 |
+
+## Confirmação do Matheus
+
+Li esta triagem em 05/12/2026, depois da revisão do Guilherme no PR #58, e assumo cada decisão como minha.

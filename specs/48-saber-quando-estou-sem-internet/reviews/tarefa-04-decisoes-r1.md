@@ -19,3 +19,7 @@ pode mudar qualquer destino.
 | Código, sugestão 2: o primeiro teste de `route-detail.spec.ts` guarda o botão antes dos eventos de rede                                                     | Não promovida: o teste prova o CA6 e o CA7 como está, e o risco só existe se o template passar a recriar o botão. Comentário na Issue #50 (feito) |
 | Código, observação: o `networkEvent` em 8 specs e o `descriptionsOf` em 3                                                                                   | Comentário na Issue #33, com os números finais da história (feito)                                                                                |
 | Código, observação: o bloco da frase em 9 lugares, em 5 telas                                                                                               | Issue #51 (manutenção), que leva também o ternário aninhado do `aria-describedby` do formulário da rota                                           |
+
+## Confirmação do Matheus
+
+Li esta triagem em 05/12/2026, depois da revisão do Guilherme no PR #58, e assumo cada decisão como minha.

@@ -16,3 +16,7 @@ pode mudar qualquer destino.
 | Código, sugestão nova: quatro asserções dos testes novos pedem `toEqual([])`, mais do que "sem a frase"                                                           | Não promovida. O CA7 pede que a frase de sem internet saia da tela, e o `expectNoOfflineHint()` da linha seguinte já prova isso. O `toEqual([])` só fica frágil se o botão em espera ganhar outra descrição, o que hoje não acontece. Comentário na Issue #50, que trata da mesma asserção nas telas de conta |
 | Código, sugestões da rodada 1 (o foco perdido e o ternário aninhado)                                                                                              | Já decididas na rodada 1: Issue #49 e a Issue de manutenção do bloco da frase                                                                                                                                                                                                                                 |
 | Código, observações (o `networkEvent` em 6 specs, o bloco da frase em 7 lugares, o `architecture.md` e o tamanho do `route-form.spec.ts`, agora com 2.123 linhas) | Já decididas na rodada 1                                                                                                                                                                                                                                                                                      |
+
+## Confirmação do Matheus
+
+Li esta triagem em 05/12/2026, depois da revisão do Guilherme no PR #58, e assumo cada decisão como minha.
