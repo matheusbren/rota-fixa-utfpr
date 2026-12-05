@@ -3,12 +3,13 @@ import { Service, inject } from '@angular/core';
 import { Observable, catchError, map, of, switchMap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { Campus } from '../models/campus';
-import { FixedRoute } from '../models/fixed-route';
+import { FixedRoute, FixedRouteDirection, FixedRouteStatus } from '../models/fixed-route';
 import { CampusesService } from './campuses.service';
 import { findConflict } from './find-conflict';
 
 // O que a busca de uma rota devolve: a rota achada, com o campus dela; `not-found` quando ela não
-// existe; ou `failed` quando a busca falha (CA13 e CA14). A tela não recebe o erro técnico
+// existe (ou quando a regra por linha do banco, a RLS, a esconde de quem não é o dono); ou
+// `failed` quando a busca falha (CA13 e CA14). A tela não recebe o erro técnico
 // (architecture.md §2.1).
 export type FixedRouteLookup =
   | { status: 'found'; route: FixedRoute; campus: Campus }
@@ -62,42 +63,100 @@ export interface ConflictingFixedRoute {
 export type FixedRoutePublication =
   PublishedFixedRoute | ConflictingFixedRoute | { status: 'failed' };
 
-// Mapeador (architecture.md §2.1): a resposta do servidor vira o modelo. Na E2 o db.json já usa
-// os nomes do modelo; na E3 é aqui que o formato do Supabase é traduzido.
-function toFixedRoute({
-  id,
-  driverId,
-  campusId,
-  direction,
-  neighborhood,
-  meetingPoint,
-  weekdays,
-  departureTime,
-  seats,
-  suggestedFareCents,
-  status,
-  closedAt,
-  createdAt,
-}: FixedRoute): FixedRoute {
+// A linha da tabela `fixed_routes`, como a API do Supabase (PostgREST) a devolve: as colunas em
+// snake_case (architecture.md §5.1). Só este arquivo conhece este formato.
+interface FixedRouteRow {
+  id: string;
+  driver_id: string;
+  campus_id: string;
+  direction: FixedRouteDirection;
+  neighborhood: string;
+  meeting_point: string;
+  weekdays: number[];
+  // A coluna é `time`: o Postgres devolve a hora com os segundos, como "07:30:00".
+  departure_time: string;
+  seats: number;
+  suggested_fare_cents: number | null;
+  status: FixedRouteStatus;
+  closed_at: string | null;
+  created_at: string;
+}
+
+// As colunas que a publicação manda. O resto é o banco que preenche: o `id`, o `status` (ativa), o
+// `closed_at` (vazio), o `created_at` (o instante da gravação) e o rateio, vazio (RN16).
+type NewFixedRouteRow = Pick<
+  FixedRouteRow,
+  | 'driver_id'
+  | 'campus_id'
+  | 'direction'
+  | 'neighborhood'
+  | 'meeting_point'
+  | 'weekdays'
+  | 'departure_time'
+  | 'seats'
+>;
+
+// O pedido de um registro só: com este `Accept`, o PostgREST devolve um objeto, em vez de uma
+// lista com um item.
+const SINGLE_OBJECT = 'application/vnd.pgrst.object+json';
+
+// Os dois códigos de erro que, na busca pelo id, querem dizer "não achei". `PGRST116` (resposta
+// 406): nenhuma linha atendeu ao pedido de um registro só, porque a rota não existe ou porque a
+// RLS a escondeu. `22P02` (resposta 400): o id da URL não é um UUID, e o Postgres nem o procura.
+const NOT_FOUND_CODES = ['PGRST116', '22P02'];
+
+// O código do erro, que o PostgREST manda no corpo da resposta (`{ code, message, … }`). Sem
+// resposta (sem conexão) ou com um corpo que não é o dele, não há código.
+function errorCodeOf(error: unknown): string | undefined {
+  if (!(error instanceof HttpErrorResponse)) {
+    return undefined;
+  }
+  const body: unknown = error.error;
+  return typeof body === 'object' &&
+    body !== null &&
+    'code' in body &&
+    typeof body.code === 'string'
+    ? body.code
+    : undefined;
+}
+
+// Mapeador (architecture.md §2.1): a linha da tabela vira o modelo, em camelCase. A hora de saída
+// perde os segundos ("07:30:00" vira "07:30"), porque as telas a mostram como ela chega.
+function toFixedRoute(row: FixedRouteRow): FixedRoute {
   return {
-    id,
-    driverId,
-    campusId,
-    direction,
-    neighborhood,
-    meetingPoint,
-    weekdays,
-    departureTime,
-    seats,
-    suggestedFareCents,
-    status,
-    closedAt,
-    createdAt,
+    id: row.id,
+    driverId: row.driver_id,
+    campusId: row.campus_id,
+    direction: row.direction,
+    neighborhood: row.neighborhood,
+    meetingPoint: row.meeting_point,
+    weekdays: row.weekdays,
+    departureTime: row.departure_time.slice(0, 5),
+    seats: row.seats,
+    suggestedFareCents: row.suggested_fare_cents,
+    status: row.status,
+    closedAt: row.closed_at,
+    createdAt: row.created_at,
+  };
+}
+
+// O caminho de volta do mapeador: a rota nova vira as colunas que a publicação manda. Só os campos
+// da rota vão: o que mais vier junto fica de fora.
+function toFixedRouteRow(route: NewFixedRoute): NewFixedRouteRow {
+  return {
+    driver_id: route.driverId,
+    campus_id: route.campusId,
+    direction: route.direction,
+    neighborhood: route.neighborhood,
+    meeting_point: route.meetingPoint,
+    weekdays: route.weekdays,
+    departure_time: route.departureTime,
+    seats: route.seats,
   };
 }
 
 // A rota com o campus dela. O campus que não está na lista é dado quebrado, que a chave
-// estrangeira da E3 impede (architecture.md §5.2): para a tela, a busca falhou.
+// estrangeira da tabela impede (architecture.md §5.2): para a tela, a busca falhou.
 function toFoundLookup(route: FixedRoute, campuses: Campus[]): FixedRouteLookup {
   const campus = campuses.find(({ id }) => id === route.campusId);
   return campus ? { status: 'found', route, campus } : FAILED;
@@ -124,38 +183,52 @@ export class FixedRoutesService {
   private readonly url = `${environment.apiUrl}/fixed_routes`;
 
   // A rota pelo id da URL, com o campus dela, porque a tela mostra o nome do campus, e a rota só
-  // guarda o id. Na E3 as duas buscas viram uma consulta só, e a tela não muda.
-  // O 404 da rota é `not-found`; qualquer outra falha, da rota ou do campus, é `failed` (CA14).
+  // guarda o id. São duas buscas; juntar as duas numa consulta só fica para depois, e a tela não
+  // muda. O filtro vai na URL, com o operador antes do valor (`id=eq.<id>`), e o `Accept` pede um
+  // registro só. O PostgREST não responde 404 para a rota que não existe: o "não achei" vem pelo
+  // código do erro (`NOT_FOUND_CODES`) e é `not-found`; qualquer outra falha, da rota ou do
+  // campus, é `failed` (CA14).
   findById(id: string): Observable<FixedRouteLookup> {
-    return this.http.get<FixedRoute>(`${this.url}/${encodeURIComponent(id)}`).pipe(
-      switchMap((record) =>
-        this.campuses.list().pipe(
-          map((campuses) => toFoundLookup(toFixedRoute(record), campuses)),
-          catchError(() => of(FAILED)),
+    return this.http
+      .get<FixedRouteRow>(this.url, {
+        params: { id: `eq.${id}`, select: '*' },
+        headers: { Accept: SINGLE_OBJECT },
+      })
+      .pipe(
+        switchMap((row) =>
+          this.campuses.list().pipe(
+            map((campuses) => toFoundLookup(toFixedRoute(row), campuses)),
+            catchError(() => of(FAILED)),
+          ),
         ),
-      ),
-      catchError((error: unknown) =>
-        of<FixedRouteLookup>(
-          error instanceof HttpErrorResponse && error.status === 404
-            ? { status: 'not-found' }
-            : FAILED,
+        catchError((error: unknown) =>
+          of<FixedRouteLookup>(
+            NOT_FOUND_CODES.includes(errorCodeOf(error) ?? '') ? { status: 'not-found' } : FAILED,
+          ),
         ),
-      ),
-    );
+      );
   }
 
-  // As rotas ativas do motorista que quem chama entrega. Quem filtra é o servidor: na E2, o
-  // json-server, pelo nome do campo na consulta.
+  // As rotas ativas do motorista que quem chama entrega. Quem filtra é o servidor, pelo nome da
+  // coluna na consulta (`driver_id=eq.<conta>`, `status=eq.active`). A ordem é pedida, porque o
+  // Postgres não garante nenhuma: a rota mais antiga vem primeiro.
   findActiveByDriver(driverId: string): Observable<FixedRoute[]> {
     return this.http
-      .get<FixedRoute[]>(this.url, { params: { driverId, status: 'active' } })
-      .pipe(map((records) => records.map(toFixedRoute)));
+      .get<FixedRouteRow[]>(this.url, {
+        params: {
+          driver_id: `eq.${driverId}`,
+          status: 'eq.active',
+          select: '*',
+          order: 'created_at.asc',
+        },
+      })
+      .pipe(map((rows) => rows.map(toFixedRoute)));
   }
 
   // As rotas ativas do motorista para "Minhas rotas", cada uma com o campus dela, porque o cartão
-  // mostra o nome do campus, e a rota só guarda o id. Na E3 as duas buscas viram uma consulta só,
-  // e a tela não muda. A falha de qualquer uma das duas é `failed` (CA16): até o
-  // `errorInterceptor` nascer, é aqui que a falha vira o resultado que a tela espera
+  // mostra o nome do campus, e a rota só guarda o id. São duas buscas; juntar as duas numa
+  // consulta só fica para depois, e a tela não muda. A falha de qualquer uma das duas é `failed`
+  // (CA16): até o `errorInterceptor` nascer, é aqui que a falha vira o resultado que a tela espera
   // (architecture.md §2.1), e o Observable nunca termina em erro.
   lookupActiveByDriver(driverId: string): Observable<ActiveFixedRoutesLookup> {
     return this.findActiveByDriver(driverId).pipe(
@@ -166,8 +239,10 @@ export class FixedRoutesService {
     );
   }
 
-  // Grava a rota ativa, sem rateio (RN16, que entra com a US11) e sem encerramento, com o instante
-  // da publicação em ISO 8601 (architecture.md §5.1). O id é o servidor que inventa.
+  // Grava a rota. O app manda só o que a pessoa informou e o motorista; o banco inventa o id e
+  // preenche o resto: a rota nasce ativa, sem rateio (RN16) e sem encerramento, com o instante da
+  // gravação (architecture.md §5.1). O `Prefer` pede a linha gravada de volta (sem ele, a resposta
+  // vem vazia, e o app ficaria sem o id da rota nova), e o `Accept`, um registro só.
   // Os espaços das pontas do bairro e do ponto de encontro não contam (CA3 e CA4), e não são
   // gravados. Só os campos da rota são gravados: o CEP, que só ajuda a achar o bairro, não (CA8).
   // Antes de gravar, confere as rotas ativas do motorista: a que coincide com uma delas não é
@@ -176,44 +251,30 @@ export class FixedRoutesService {
   // (CA11): sem as rotas ativas não há como conferir, então nada é gravado. Até o
   // `errorInterceptor` nascer, é aqui que a falha vira o resultado que a tela espera
   // (architecture.md §2.1).
-  // TODO #20: na E2 o conflito é conferido aqui, sobre as rotas lidas da coleção `fixed_routes`
-  // do db.json; na E3 a conferência vai para o banco, e a tela não muda (architecture.md §2.1).
-  publish({
-    driverId,
-    campusId,
-    direction,
-    neighborhood,
-    meetingPoint,
-    weekdays,
-    departureTime,
-    seats,
-  }: NewFixedRoute): Observable<FixedRoutePublication> {
-    const record: Omit<FixedRoute, 'id'> = {
-      driverId,
-      campusId,
-      direction,
-      neighborhood: neighborhood.trim(),
-      meetingPoint: meetingPoint.trim(),
-      weekdays,
-      departureTime,
-      seats,
-      suggestedFareCents: null,
-      status: 'active',
-      closedAt: null,
-      createdAt: new Date().toISOString(),
-    };
-    return this.findActiveByDriver(driverId).pipe(
+  // TODO #43: o conflito ainda é conferido aqui, sobre as rotas ativas lidas da tabela
+  // `fixed_routes`; a conferência vai para o banco, e a tela não muda (architecture.md §2.1).
+  publish(route: NewFixedRoute): Observable<FixedRoutePublication> {
+    const row = toFixedRouteRow({
+      ...route,
+      neighborhood: route.neighborhood.trim(),
+      meetingPoint: route.meetingPoint.trim(),
+    });
+    return this.findActiveByDriver(route.driverId).pipe(
       switchMap((activeRoutes) => {
-        const conflict = findConflict(record, activeRoutes);
+        const conflict = findConflict(route, activeRoutes);
         if (conflict) {
           return of<FixedRoutePublication>({ status: 'conflict', route: conflict });
         }
-        return this.http.post<FixedRoute>(this.url, record).pipe(
-          map((created): FixedRoutePublication => ({
-            status: 'published',
-            route: toFixedRoute(created),
-          })),
-        );
+        return this.http
+          .post<FixedRouteRow>(this.url, row, {
+            headers: { Prefer: 'return=representation', Accept: SINGLE_OBJECT },
+          })
+          .pipe(
+            map((created): FixedRoutePublication => ({
+              status: 'published',
+              route: toFixedRoute(created),
+            })),
+          );
       }),
       catchError(() => of<FixedRoutePublication>({ status: 'failed' })),
     );
