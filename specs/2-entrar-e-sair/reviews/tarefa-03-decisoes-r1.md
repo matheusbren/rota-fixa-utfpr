@@ -1,0 +1,17 @@
+# Decisões — Tarefa 3, rodada 1
+
+Os dois pareceres vieram **APROVADO**, sem apontamento bloqueante. Não há o que aceitar ou
+recusar: a tarefa não volta para a rodada 2.
+
+O revisor de código deixou duas sugestões, o revisor de conformidade deixou uma nota sobre o
+plano, e o revisor de código anotou duas observações fora do diff. Pela regra do `utf-task`,
+sugestão não entra na triagem, mas o usuário pode dar destino a ela. Os destinos abaixo foram
+propostos pelo orquestrador e **aceitos pelo Matheus** em 30/11/2026 ("Aceito os destinos").
+
+| #   | Sugestão ou nota (resumo)                                                                                                                                                                                        | Parecer               | Destino decidido                                                                                                                                                            |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | O `signIn` não espera o SDK terminar de ler a sessão guardada: com a rede lenta logo na abertura, a tela pode receber `signed-in` com o `signedIn()` ainda `false`, e o `authGuard` levaria de volta a `/entrar` | código                | Tarefa 5: o `signIn` espera o `whenReady()` antes de chamar o SDK, com teste                                                                                                |
+| 2   | Se a navegação depois de `signed-in` falhar (chunk lazy que não carrega), a tela fica em "Entrando…" para sempre; o `route-form.ts` tem a mesma escolha                                                          | código                | Candidata a Issue de manutenção: tratar as duas telas juntas, num lugar só (por exemplo, `withNavigationErrorHandler` no `app.config.ts`)                                   |
+| 3   | O plano pede na Tarefa 5 que "entrar leva de volta a `/minhas-rotas/nova`" (CA9), mas não lista o `sign-in.ts` nos arquivos dela; o `TODO #2` do `sign-in.ts` aponta a Tarefa 6                                  | conformidade          | A Tarefa 5 do `plan.md` passa a prever `features/auth/sign-in/sign-in.ts` e `.spec.ts` (a tela navega para o `voltar` como veio); a Tarefa 6 continua com o `safeReturnUrl` |
+| 4   | O aviso de erro (`rounded-md border border-error bg-danger-soft p-4 text-body text-error`, `role="alert"`) está copiado em 7 lugares; o aviso de sucesso já tem `shared/ui/banner/`                              | código (fora do diff) | Candidata a Issue de manutenção: variante de erro do `app-banner`                                                                                                           |
+| 5   | As funções auxiliares dos testes de tela (`field`, `button`, `fillIn`, `tap`) estão copiadas em 6 specs                                                                                                          | código (fora do diff) | Candidata a Issue de manutenção: um arquivo de funções de teste compartilhado, junto de `core/auth/testing/`                                                                |

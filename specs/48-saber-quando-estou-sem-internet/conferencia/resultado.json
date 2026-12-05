@@ -1,0 +1,259 @@
+{
+  "swAtivo": "activated",
+  "cachesDoServiceWorker": {
+    "ngsw:/:db:control": 3,
+    "ngsw:/:<versão>:assets:app:cache": 15,
+    "ngsw:/:db:<versão>:assets:app:meta": 0,
+    "ngsw:/:<versão>:assets:assets:cache": 1,
+    "ngsw:/:db:<versão>:assets:assets:meta": 0
+  },
+  "comInternet": {
+    "endereco": "/entrar",
+    "navegadorDizOnline": true,
+    "titulo": "Entrar",
+    "aviso": null,
+    "avisoRole": null,
+    "botoes": [
+      {
+        "rotulo": "Entrar",
+        "estado": "desligado",
+        "frase": []
+      }
+    ],
+    "camposPreenchidos": 0,
+    "fonteDoTitulo": "Overpass",
+    "fonteOverpassCarregada": true,
+    "textoDaPagina": 125
+  },
+  "comInternetFormularioPreenchido": {
+    "endereco": "/entrar",
+    "navegadorDizOnline": true,
+    "titulo": "Entrar",
+    "aviso": null,
+    "avisoRole": null,
+    "botoes": [
+      {
+        "rotulo": "Entrar",
+        "estado": "ligado",
+        "frase": []
+      }
+    ],
+    "camposPreenchidos": 2,
+    "fonteDoTitulo": "Overpass",
+    "fonteOverpassCarregada": true,
+    "textoDaPagina": 125
+  },
+  "semInternetSemRecarregar": {
+    "endereco": "/entrar",
+    "navegadorDizOnline": false,
+    "titulo": "Entrar",
+    "aviso": "Você está sem internet. O que depende do servidor fica desligado até a conexão voltar.",
+    "avisoRole": "status",
+    "botoes": [
+      {
+        "rotulo": "Entrar",
+        "estado": "desligado",
+        "frase": ["Sem internet: este botão volta quando a conexão voltar."]
+      }
+    ],
+    "camposPreenchidos": 2,
+    "fonteDoTitulo": "Overpass",
+    "fonteOverpassCarregada": true,
+    "textoDaPagina": 269
+  },
+  "semInternetDepoisDeRecarregar": {
+    "endereco": "/entrar",
+    "navegadorDizOnline": false,
+    "titulo": "Entrar",
+    "aviso": "Você está sem internet. O que depende do servidor fica desligado até a conexão voltar.",
+    "avisoRole": "status",
+    "botoes": [
+      {
+        "rotulo": "Entrar",
+        "estado": "desligado",
+        "frase": ["Sem internet: este botão volta quando a conexão voltar."]
+      }
+    ],
+    "camposPreenchidos": 0,
+    "fonteDoTitulo": "Overpass",
+    "fonteOverpassCarregada": true,
+    "textoDaPagina": 269
+  },
+  "semInternetTelaQuePedeContaLinhaDoTempo": [
+    {
+      "aosMs": 16,
+      "endereco": "/minhas-rotas/nova",
+      "texto": 0,
+      "aviso": false,
+      "barraDoApp": false
+    },
+    {
+      "aosMs": 269,
+      "endereco": "/entrar",
+      "texto": 269,
+      "aviso": true,
+      "barraDoApp": true
+    }
+  ],
+  "semInternetTelaQuePedeConta": {
+    "endereco": "/entrar",
+    "navegadorDizOnline": false,
+    "titulo": "Entrar",
+    "aviso": "Você está sem internet. O que depende do servidor fica desligado até a conexão voltar.",
+    "avisoRole": "status",
+    "botoes": [
+      {
+        "rotulo": "Entrar",
+        "estado": "desligado",
+        "frase": ["Sem internet: este botão volta quando a conexão voltar."]
+      }
+    ],
+    "camposPreenchidos": 0,
+    "fonteDoTitulo": "Overpass",
+    "fonteOverpassCarregada": true,
+    "textoDaPagina": 269
+  },
+  "conexaoVoltouSemRecarregar": {
+    "endereco": "/entrar",
+    "navegadorDizOnline": true,
+    "titulo": "Entrar",
+    "aviso": null,
+    "avisoRole": null,
+    "botoes": [
+      {
+        "rotulo": "Entrar",
+        "estado": "desligado",
+        "frase": []
+      }
+    ],
+    "camposPreenchidos": 0,
+    "fonteDoTitulo": "Overpass",
+    "fonteOverpassCarregada": true,
+    "textoDaPagina": 125
+  },
+  "conexaoVoltouFormularioPreenchido": {
+    "endereco": "/entrar",
+    "navegadorDizOnline": true,
+    "titulo": "Entrar",
+    "aviso": null,
+    "avisoRole": null,
+    "botoes": [
+      {
+        "rotulo": "Entrar",
+        "estado": "ligado",
+        "frase": []
+      }
+    ],
+    "camposPreenchidos": 2,
+    "fonteDoTitulo": "Overpass",
+    "fonteOverpassCarregada": true,
+    "textoDaPagina": 125
+  },
+  "sessaoValidaLinhaDoTempo": [
+    {
+      "aosMs": 26,
+      "endereco": "/minhas-rotas/nova",
+      "texto": 0,
+      "aviso": false,
+      "barraDoApp": false
+    },
+    {
+      "aosMs": 278,
+      "endereco": "/minhas-rotas/nova",
+      "texto": 540,
+      "aviso": true,
+      "barraDoApp": true
+    }
+  ],
+  "sessaoValida": {
+    "endereco": "/minhas-rotas/nova",
+    "navegadorDizOnline": false,
+    "titulo": "Publicar uma rota fixa",
+    "aviso": "Você está sem internet. O que depende do servidor fica desligado até a conexão voltar.",
+    "avisoRole": "status",
+    "botoes": [
+      {
+        "rotulo": "Publicar rota",
+        "estado": "desligado",
+        "frase": ["Sem internet: este botão volta quando a conexão voltar."]
+      }
+    ],
+    "camposPreenchidos": 0,
+    "fonteDoTitulo": "Overpass",
+    "fonteOverpassCarregada": true,
+    "textoDaPagina": 540
+  },
+  "sessaoVencidaLinhaDoTempo": [
+    {
+      "aosMs": 15,
+      "endereco": "/",
+      "texto": 0,
+      "aviso": false,
+      "barraDoApp": false
+    },
+    {
+      "aosMs": 267,
+      "endereco": "/entrar",
+      "texto": 269,
+      "aviso": true,
+      "barraDoApp": true
+    }
+  ],
+  "sessaoVencida": {
+    "endereco": "/entrar",
+    "navegadorDizOnline": false,
+    "titulo": "Entrar",
+    "aviso": "Você está sem internet. O que depende do servidor fica desligado até a conexão voltar.",
+    "avisoRole": "status",
+    "botoes": [
+      {
+        "rotulo": "Entrar",
+        "estado": "desligado",
+        "frase": ["Sem internet: este botão volta quando a conexão voltar."]
+      }
+    ],
+    "camposPreenchidos": 0,
+    "fonteDoTitulo": "Overpass",
+    "fonteOverpassCarregada": true,
+    "textoDaPagina": 269
+  },
+  "sessaoFicticiaApagada": true,
+  "pedidosPelaInternet": {
+    "com internet": {
+      "atendidos": {
+        "www.gstatic.com": 1,
+        "www.google.com": 2,
+        "accounts.google.com": 1,
+        "fonts.googleapis.com": 1,
+        "fonts.gstatic.com": 2,
+        "content-autofill.googleapis.com": 1
+      },
+      "recusados": {
+        "clients2.google.com": 1
+      }
+    },
+    "sem internet, sem ter entrado": {
+      "atendidos": {},
+      "recusados": {
+        "fonts.googleapis.com": 2,
+        "optimizationguide-pa.googleapis.com": 1
+      }
+    },
+    "sem internet, sessão válida": {
+      "atendidos": {},
+      "recusados": {
+        "fonts.googleapis.com": 1,
+        "<projeto>.supabase.co": 1,
+        "content-autofill.googleapis.com": 3
+      }
+    },
+    "sem internet, sessão vencida": {
+      "atendidos": {},
+      "recusados": {
+        "fonts.googleapis.com": 2,
+        "<projeto>.supabase.co": 5,
+        "content-autofill.googleapis.com": 1
+      }
+    }
+  }
+}

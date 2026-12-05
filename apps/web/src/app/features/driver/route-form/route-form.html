@@ -1,0 +1,326 @@
+<!-- O título, o botão e o aviso do envio que falhou mudam com o modo da tela: publicar a rota nova
+ou editar a que já existe (US11, CA5). -->
+@let text = texts();
+<h1 class="text-title-1">{{ text.title }}</h1>
+
+<form class="flex flex-col gap-3" [formGroup]="form" (ngSubmit)="submit()">
+  @let campusError = errorOf('campusId');
+  <app-form-field label="Campus" controlId="route-form-campus">
+    <select
+      id="route-form-campus"
+      class="select w-full text-body focus:outline-3 focus:outline-offset-2 focus:outline-focus"
+      formControlName="campusId"
+      [attr.aria-invalid]="campusError ? true : null"
+      [attr.aria-describedby]="campusError ? 'route-form-campus-error' : null"
+    >
+      <option value="">Escolha o campus</option>
+      @for (campus of campuses(); track campus.id) {
+        <option [value]="campus.id">{{ campus.name }}</option>
+      }
+    </select>
+    @if (campusError) {
+      <p id="route-form-campus-error" class="text-caption text-error">{{ campusError }}</p>
+    }
+  </app-form-field>
+
+  <fieldset class="flex flex-col gap-1">
+    <legend class="mb-1 text-label">Sentido</legend>
+    <label class="flex min-h-12 items-center gap-3 text-body">
+      <input
+        type="radio"
+        class="radio focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        name="direction"
+        value="to_campus"
+        formControlName="direction"
+      />
+      Vou para o campus
+    </label>
+    <label class="flex min-h-12 items-center gap-3 text-body">
+      <input
+        type="radio"
+        class="radio focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        name="direction"
+        value="from_campus"
+        formControlName="direction"
+      />
+      Volto do campus
+    </label>
+  </fieldset>
+
+  <!-- O formato errado é erro do campo; o aviso da busca não é: não marca o campo (CA8). -->
+  @let postalCodeError = errorOf('postalCode');
+  @let postalCodeNotice = postalCodeLookupNotice();
+  <app-form-field label="CEP do bairro (opcional)" controlId="route-form-postal-code">
+    <input
+      id="route-form-postal-code"
+      class="input w-full text-body focus:outline-3 focus:outline-offset-2 focus:outline-focus"
+      type="text"
+      inputmode="numeric"
+      autocomplete="postal-code"
+      formControlName="postalCode"
+      [attr.aria-invalid]="postalCodeError ? true : null"
+      [attr.aria-describedby]="
+        postalCodeError
+          ? 'route-form-postal-code-error'
+          : postalCodeNotice
+            ? 'route-form-postal-code-notice'
+            : null
+      "
+    />
+    @if (postalCodeError) {
+      <p id="route-form-postal-code-error" class="text-caption text-error">
+        {{ postalCodeError }}
+      </p>
+    } @else if (postalCodeNotice) {
+      <p id="route-form-postal-code-notice" class="text-caption text-text-muted">
+        {{ postalCodeNotice }}
+      </p>
+    }
+  </app-form-field>
+
+  @let neighborhoodError = errorOf('neighborhood');
+  <app-form-field label="Bairro" controlId="route-form-neighborhood">
+    <input
+      id="route-form-neighborhood"
+      class="input w-full text-body focus:outline-3 focus:outline-offset-2 focus:outline-focus"
+      type="text"
+      [maxlength]="neighborhoodMaxLength"
+      formControlName="neighborhood"
+      [attr.aria-invalid]="neighborhoodError ? true : null"
+      [attr.aria-describedby]="neighborhoodError ? 'route-form-neighborhood-error' : null"
+    />
+    @if (neighborhoodError) {
+      <p id="route-form-neighborhood-error" class="text-caption text-error">
+        {{ neighborhoodError }}
+      </p>
+    }
+  </app-form-field>
+
+  <!-- A dica não é erro: aparece desde o início e continua ali junto com o aviso (CA4). -->
+  @let meetingPointError = errorOf('meetingPoint');
+  <app-form-field label="Ponto de encontro" controlId="route-form-meeting-point">
+    <input
+      id="route-form-meeting-point"
+      class="input w-full text-body focus:outline-3 focus:outline-offset-2 focus:outline-focus"
+      type="text"
+      maxlength="120"
+      formControlName="meetingPoint"
+      [attr.aria-invalid]="meetingPointError ? true : null"
+      [attr.aria-describedby]="
+        meetingPointError
+          ? 'route-form-meeting-point-hint route-form-meeting-point-error'
+          : 'route-form-meeting-point-hint'
+      "
+    />
+    <p id="route-form-meeting-point-hint" class="text-caption text-text-muted">
+      Um lugar público, como a frente de uma padaria. Nunca o endereço da sua casa.
+    </p>
+    @if (meetingPointError) {
+      <p id="route-form-meeting-point-error" class="text-caption text-error">
+        {{ meetingPointError }}
+      </p>
+    }
+  </app-form-field>
+
+  <!-- O aviso dos dias vale para o grupo inteiro, então é o grupo que fica marcado (CA5). -->
+  @let weekdaysError = errorOf('weekdays');
+  <fieldset
+    class="flex flex-col gap-1"
+    [attr.aria-invalid]="weekdaysError ? true : null"
+    [attr.aria-describedby]="weekdaysError ? 'route-form-weekdays-error' : null"
+  >
+    <legend class="mb-1 text-label">Dias da semana</legend>
+    <app-weekday-picker formControlName="weekdays" />
+    @if (weekdaysError) {
+      <p id="route-form-weekdays-error" class="text-caption text-error">{{ weekdaysError }}</p>
+    }
+  </fieldset>
+
+  @let departureTimeError = errorOf('departureTime');
+  <app-form-field label="Horário de saída" controlId="route-form-departure-time">
+    <input
+      id="route-form-departure-time"
+      class="input w-full text-body focus:outline-3 focus:outline-offset-2 focus:outline-focus"
+      type="time"
+      formControlName="departureTime"
+      [attr.aria-invalid]="departureTimeError ? true : null"
+      [attr.aria-describedby]="departureTimeError ? 'route-form-departure-time-error' : null"
+    />
+    @if (departureTimeError) {
+      <p id="route-form-departure-time-error" class="text-caption text-error">
+        {{ departureTimeError }}
+      </p>
+    }
+  </app-form-field>
+
+  @let seatsError = errorOf('seats');
+  <app-form-field label="Vagas" controlId="route-form-seats">
+    <input
+      id="route-form-seats"
+      class="input w-full text-body focus:outline-3 focus:outline-offset-2 focus:outline-focus"
+      type="number"
+      inputmode="numeric"
+      formControlName="seats"
+      [attr.aria-invalid]="seatsError ? true : null"
+      [attr.aria-describedby]="seatsError ? 'route-form-seats-error' : null"
+    />
+    @if (seatsError) {
+      <p id="route-form-seats-error" class="text-caption text-error">{{ seatsError }}</p>
+    }
+  </app-form-field>
+
+  <!-- Os campos continuam como a pessoa os deixou, para ela tocar de novo (CA11; US11, CA8) ou
+  decidir qual rota manter: o aviso do conflito traz os dados da outra rota, a que coincide com
+  esta (CA12; US11, CA7). -->
+  @let result = submissionResult();
+  @if (result?.status === 'failed') {
+    <p role="alert" class="rounded-md border border-error bg-danger-soft p-4 text-body text-error">
+      {{ text.failed }}
+    </p>
+  } @else if (result?.status === 'conflict') {
+    @let conflict = result.route;
+    @let conflictWeekdays = conflict.weekdays | weekdays;
+    <p role="alert" class="rounded-md border border-error bg-danger-soft p-4 text-body text-error">
+      Esta rota coincide com a sua rota de {{ conflict.neighborhood }} ({{ conflictWeekdays }} às
+      {{ conflict.departureTime }})
+    </p>
+  }
+  <!-- Sem internet, o botão fica desligado e aponta também para a frase que diz por quê (US20, CA5);
+  o motivo que já valia, a rota que não foi achada, continua junto. -->
+  <button
+    type="submit"
+    class="btn btn-primary mt-3 w-full text-button focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:bg-disabled disabled:text-text-disabled"
+    [disabled]="form.invalid || busy() || routeGone() || !online()"
+    [attr.aria-describedby]="
+      routeGone()
+        ? online()
+          ? 'route-form-route-gone'
+          : 'route-form-route-gone route-form-submit-offline-hint'
+        : online()
+          ? null
+          : 'route-form-submit-offline-hint'
+    "
+  >
+    @if (submitting()) {
+      <span class="loading loading-spinner" aria-hidden="true"></span>
+      {{ text.submitting }}
+    } @else {
+      {{ text.submit }}
+    }
+  </button>
+  @if (!online()) {
+    <p id="route-form-submit-offline-hint" class="text-caption text-text-muted">
+      {{ offlineActionHint }}
+    </p>
+  }
+</form>
+
+<!-- Encerrar e excluir ficam abaixo do formulário, e só na tela de editar (US11, CA9 e CA10). Cada
+uma pede a confirmação aqui mesmo, em dois toques: o primeiro troca os dois botões pela pergunta, e
+só o segundo envia. Enquanto uma gravação está em andamento, nenhum destes botões responde. Sem
+internet, os que gravam ficam desligados, cada um com a frase logo abaixo (US20, CA5). -->
+@if (route()) {
+  @let asked = askedTexts();
+  @let actionOutcome = actionResult();
+  <div class="flex flex-col gap-3 border-t border-base-300 pt-6">
+    @if (actionOutcome?.status === 'not-found') {
+      <!-- A rota já tinha sido encerrada ou excluída em outra aba: não há mais o que confirmar nem
+      o que salvar (CA11). O aviso é também o motivo de "Salvar alterações" estar desligado, e o
+      botão aponta para ele (`aria-describedby`). O link recebe o foco, porque o botão de confirmar
+      acabou de sair da tela. -->
+      <p
+        id="route-form-route-gone"
+        role="alert"
+        class="rounded-md border border-error bg-danger-soft p-4 text-body text-error"
+      >
+        Não achamos esta rota. Ela pode já ter sido encerrada ou excluída.
+      </p>
+      <a
+        #myRoutesLink
+        class="btn w-full border-2 border-base-content bg-base-100 text-button hover:bg-base-200 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        routerLink="/minhas-rotas"
+        >Minhas rotas</a
+      >
+    } @else if (asked) {
+      <!-- A pergunta recebe o foco quando aparece (`tabindex="-1"`: só pelo código, fora da ordem
+      do Tab): o botão que a pessoa tocou acabou de sair da tela. -->
+      <p
+        #confirmationQuestion
+        tabindex="-1"
+        class="text-body focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
+      >
+        {{ asked.question }}
+      </p>
+      <!-- A pergunta continua aberta, para a pessoa confirmar de novo (CA11). -->
+      @if (actionOutcome?.status === 'failed') {
+        <p
+          role="alert"
+          class="rounded-md border border-error bg-danger-soft p-4 text-body text-error"
+        >
+          {{ asked.failed }}
+        </p>
+      }
+      <button
+        #confirmButton
+        type="button"
+        class="btn btn-error w-full text-button hover:bg-danger-hover focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:bg-disabled disabled:text-text-disabled"
+        [disabled]="busy() || !online()"
+        [attr.aria-describedby]="online() ? null : 'route-form-confirm-offline-hint'"
+        (click)="confirm()"
+      >
+        @if (acting()) {
+          <span class="loading loading-spinner" aria-hidden="true"></span>
+          {{ asked.confirming }}
+        } @else {
+          {{ asked.confirm }}
+        }
+      </button>
+      @if (!online()) {
+        <p id="route-form-confirm-offline-hint" class="text-caption text-text-muted">
+          {{ offlineActionHint }}
+        </p>
+      }
+      <!-- Desistir não precisa do servidor: "Manter a rota" continua ligado sem internet. -->
+      <button
+        type="button"
+        class="btn w-full border-2 border-base-content bg-base-100 text-button hover:bg-base-200 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:border-disabled disabled:bg-disabled disabled:text-text-disabled"
+        [disabled]="busy()"
+        (click)="keep()"
+      >
+        Manter a rota
+      </button>
+    } @else {
+      <button
+        #closeTrigger
+        type="button"
+        class="btn w-full border-2 border-base-content bg-base-100 text-button hover:bg-base-200 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:border-disabled disabled:bg-disabled disabled:text-text-disabled"
+        [disabled]="busy() || !online()"
+        [attr.aria-describedby]="online() ? null : 'route-form-close-offline-hint'"
+        (click)="ask('close')"
+      >
+        Encerrar rota
+      </button>
+      @if (!online()) {
+        <p id="route-form-close-offline-hint" class="text-caption text-text-muted">
+          {{ offlineActionHint }}
+        </p>
+      }
+      <!-- Excluir não tem volta: é o botão de perigo (design-tokens.md, "Estados de botão"). -->
+      <button
+        #removeTrigger
+        type="button"
+        class="btn btn-error w-full text-button hover:bg-danger-hover focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:bg-disabled disabled:text-text-disabled"
+        [disabled]="busy() || !online()"
+        [attr.aria-describedby]="online() ? null : 'route-form-remove-offline-hint'"
+        (click)="ask('remove')"
+      >
+        Excluir rota
+      </button>
+      @if (!online()) {
+        <p id="route-form-remove-offline-hint" class="text-caption text-text-muted">
+          {{ offlineActionHint }}
+        </p>
+      }
+    }
+  </div>
+}

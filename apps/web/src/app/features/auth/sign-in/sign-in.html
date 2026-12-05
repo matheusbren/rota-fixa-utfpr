@@ -1,0 +1,55 @@
+<h1 class="text-title-1">Entrar</h1>
+
+<form class="flex flex-col gap-3" [formGroup]="form" (ngSubmit)="submit()">
+  <app-form-field label="E-mail institucional" controlId="sign-in-email">
+    <input
+      id="sign-in-email"
+      class="input w-full text-body focus:outline-3 focus:outline-offset-2 focus:outline-focus"
+      type="email"
+      autocomplete="email"
+      formControlName="email"
+    />
+  </app-form-field>
+  <app-form-field label="Senha" controlId="sign-in-password">
+    <input
+      id="sign-in-password"
+      class="input w-full text-body focus:outline-3 focus:outline-offset-2 focus:outline-focus"
+      type="password"
+      autocomplete="current-password"
+      formControlName="password"
+    />
+  </app-form-field>
+  @if (result() === 'invalid') {
+    <p role="alert" class="rounded-md border border-error bg-danger-soft p-4 text-body text-error">
+      E-mail ou senha inválidos
+    </p>
+  } @else if (unverifiedEmail(); as email) {
+    <!--
+      Uma caixa nova a cada tentativa: o envio seguinte começa sem resultado, e esta some com o
+      reenvio dela, mesmo o que ainda não respondeu.
+    -->
+    <app-resend-verification [email]="email">
+      <p>Sua conta ainda não foi verificada. Abra o link que enviamos para o seu e-mail.</p>
+    </app-resend-verification>
+  } @else if (result() === 'failed') {
+    <p role="alert" class="rounded-md border border-error bg-danger-soft p-4 text-body text-error">
+      Não foi possível entrar agora. Tente de novo.
+    </p>
+  }
+  <button
+    type="submit"
+    class="btn btn-primary mt-3 w-full text-button focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:bg-disabled disabled:text-text-disabled"
+    [disabled]="form.invalid || submitting() || !online()"
+    [attr.aria-describedby]="online() ? null : 'sign-in-offline-hint'"
+  >
+    @if (submitting()) {
+      <span class="loading loading-spinner" aria-hidden="true"></span>
+      Entrando…
+    } @else {
+      Entrar
+    }
+  </button>
+  @if (!online()) {
+    <p id="sign-in-offline-hint" class="text-caption text-text-muted">{{ offlineActionHint }}</p>
+  }
+</form>

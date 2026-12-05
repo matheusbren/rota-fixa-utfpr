@@ -1,0 +1,28 @@
+<div
+  role="status"
+  class="flex flex-col gap-3 rounded-md border border-base-300 bg-base-100 p-4 text-body"
+>
+  <ng-content />
+  <button
+    type="button"
+    class="btn btn-primary w-full text-button focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:bg-disabled disabled:text-text-disabled"
+    [disabled]="!online()"
+    [attr.aria-describedby]="online() ? null : 'resend-verification-offline-hint'"
+    (click)="resend()"
+  >
+    Reenviar e-mail de verificação
+  </button>
+  @if (!online()) {
+    <p id="resend-verification-offline-hint" class="text-caption text-text-muted">
+      {{ offlineActionHint }}
+    </p>
+  }
+  @if (result() === 'sent') {
+    <p class="text-body-strong text-success">E-mail reenviado</p>
+  }
+</div>
+@if (result() === 'failed') {
+  <p role="alert" class="rounded-md border border-error bg-danger-soft p-4 text-body text-error">
+    Não foi possível reenviar agora. Tente de novo.
+  </p>
+}

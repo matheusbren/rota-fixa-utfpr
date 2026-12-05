@@ -1,8 +1,8 @@
 # 📄 Product Requirements Document (PRD)
 
 **Projeto:** Rota Fixa UTFPR
-**Versão:** 1.1.0
-**Última atualização:** 30/09/2026
+**Versão:** 1.8.0
+**Última atualização:** 05/12/2026
 
 > 🤖 **Este documento é a fonte da verdade sobre o QUE o produto faz.** Regra de
 > negócio que não estiver aqui não existe — nem para a equipe, nem para a IA.
@@ -68,10 +68,10 @@ falta, e falta repetida limita novas assinaturas.
 
 | Ator              | Quem é                                                                       | Pode                                                                                                                                                                                                                                                              | Não pode                                                                                                                                                                                                                           |
 | :---------------- | :--------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Visitante**     | Quem ainda não entrou na plataforma.                                         | Ver a página inicial, buscar rotas e ver campus, dias, horário e vagas livres. Criar conta e entrar.                                                                                                                                                              | Ver o nome, a foto, o contato ou o ponto de encontro de qualquer pessoa. Assinar rota, reservar vaga, publicar rota, avaliar.                                                                                                      |
+| **Visitante**     | Quem ainda não entrou na plataforma.                                         | Ver a página inicial, buscar rotas e ver campus, dias, horário e vagas livres. Criar conta e entrar.                                                                                                                                                              | Ver o nome, o contato ou o ponto de encontro de qualquer pessoa. Assinar rota, reservar vaga, publicar rota, avaliar.                                                                                                      |
 | **Passageiro**    | Usuário autenticado com e-mail institucional. Todo usuário nasce passageiro. | Assinar rotas com vaga, liberar a vaga em uma viagem, reservar vaga avulsa, ver a própria agenda e o próprio histórico, ver a reputação e o veículo dos motoristas, avaliar quem viajou com ele, editar o próprio perfil, cadastrar um veículo e virar motorista. | Publicar rota sem veículo cadastrado. Assinar a própria rota. Ver o histórico ou as faltas de outro passageiro. Editar ou cancelar rota de terceiro. Avaliar quem não viajou com ele. Assinar rota nova enquanto estiver suspenso. |
 | **Motorista**     | Passageiro que cadastrou um veículo. Acumula os dois papéis.                 | Tudo o que o passageiro pode, mais: publicar rota fixa, editar campos que não afetam viagens confirmadas, encerrar a própria rota, cancelar uma viagem da própria rota, ver quem ocupa as vagas das próprias viagens, marcar ausência no ponto de encontro.       | Ocupar vaga na própria rota. Ver a lista de passageiros de rota de terceiro. Remover falta ou avaliação já registrada. Editar dia ou horário de rota com viagem já confirmada.                                                     |
-| **Administrador** | Integrante da equipe responsável pela moderação da plataforma.               | Ver denúncias, suspender um usuário por prazo determinado com justificativa registrada, encerrar rota denunciada.                                                                                                                                                 | Editar PRD do negócio dentro do produto: criar, assinar ou avaliar rota em nome de outra pessoa. Apagar histórico de viagem. Alterar falta ou avaliação de terceiro.                                                               |
+| **Administrador** | Integrante da equipe responsável pela moderação da plataforma.               | Ver denúncias, suspender um usuário por prazo determinado com justificativa registrada, encerrar rota denunciada.                                                                                                                                                 | Agir em nome de outra pessoa: criar, assinar ou avaliar rota por ela. Apagar histórico de viagem. Alterar falta ou avaliação de terceiro.                                                               |
 
 ---
 
@@ -82,7 +82,7 @@ falta, e falta repetida limita novas assinaturas.
 > sessão, `M` vira algumas tarefas, `L` pede divisão. O status percorre
 > `Draft` → `Ready` → `Live`.
 
-### US01 — Criar conta com e-mail institucional · `Must Have` · `M` · Status: `Ready`
+### US01 — Criar conta com e-mail institucional · `Must Have` · `M` · Status: `Live`
 
 **Como** estudante ou servidor da UTFPR, **eu quero** criar uma conta com o meu
 e-mail institucional **para que** eu só divida carro com gente de dentro da
@@ -96,17 +96,20 @@ universidade.
 - [ ] **Dado** que informo um e-mail de domínio não institucional, **quando**
       tento confirmar, **então** vejo "Use o seu e-mail da UTFPR" e nada é
       gravado.
-- [ ] **Dado** que já existe conta com aquele e-mail, **quando** tento cadastrar
-      de novo, **então** vejo a mensagem de e-mail já cadastrado com o caminho
-      para entrar, e nenhuma conta duplicada é criada.
-- [ ] **Dado** que a conta está pendente de verificação, **quando** tento entrar,
-      **então** vejo o aviso de verificação pendente e a opção de reenviar.
+- [ ] **Dado** que já existe conta ativa com aquele e-mail, **quando** tento
+      cadastrar de novo, **então** vejo a mensagem de e-mail já cadastrado com o
+      caminho para entrar, e nenhuma conta duplicada é criada.
+- [ ] **Dado** que já existe conta com aquele e-mail e ela está pendente de
+      verificação, **quando** tento cadastrar de novo, **então** recebo a mesma
+      mensagem de que falta verificar o e-mail, e nenhuma conta duplicada é
+      criada. O aviso de verificação pendente e a opção de reenviar ficam na
+      tela de entrada (US02).
 
 **Regras relacionadas:** RN01
 
 ---
 
-### US02 — Entrar e sair da plataforma · `Must Have` · `S` · Status: `Ready`
+### US02 — Entrar e sair da plataforma · `Must Have` · `S` · Status: `Live`
 
 **Como** usuário cadastrado, **eu quero** entrar e sair da plataforma **para
 que** as minhas caronas e os meus dados fiquem acessíveis só para mim.
@@ -114,12 +117,16 @@ que** as minhas caronas e os meus dados fiquem acessíveis só para mim.
 **Critérios de aceite:**
 
 - [ ] **Dado** que informo e-mail e senha corretos de uma conta verificada,
-      **quando** entro, **então** chego na minha agenda da semana já autenticado.
+      **quando** entro, **então** chego em "Minhas rotas" já autenticado. A
+      agenda da semana passa a ser a primeira tela quando existir (US08).
 - [ ] **Dado** que informo senha incorreta, **quando** tento entrar, **então**
       vejo "E-mail ou senha inválidos", sem dizer qual dos dois errei, e
       continuo na tela de entrada.
+- [ ] **Dado** que a conta está pendente de verificação, **quando** tento entrar,
+      **então** vejo o aviso de verificação pendente e a opção de reenviar.
 - [ ] **Dado** que estou autenticado, **quando** saio, **então** a sessão é
-      encerrada e tentar abrir a agenda me leva de volta para a tela de entrada.
+      encerrada e tentar abrir "Minhas rotas" me leva de volta para a tela de
+      entrada.
 - [ ] **Dado** que não estou autenticado, **quando** abro pelo endereço direto
       uma tela que exige conta, **então** sou levado para a tela de entrada e,
       depois de entrar, chego na tela que eu havia pedido.
@@ -149,7 +156,7 @@ que** as minhas caronas e os meus dados fiquem acessíveis só para mim.
 
 ---
 
-### US04 — Publicar uma rota fixa · `Must Have` · `M` · Status: `Ready`
+### US04 — Publicar uma rota fixa · `Must Have` · `M` · Status: `Live`
 
 **Como** motorista, **eu quero** publicar de uma vez o trajeto que faço toda
 semana **para que** eu não precise combinar carona de novo a cada viagem.
@@ -159,7 +166,8 @@ semana **para que** eu não precise combinar carona de novo a cada viagem.
 - [ ] **Dado** que informo origem, destino com um campus em uma das pontas, os
       dias da semana, o horário de saída, o ponto de encontro e de 1 a 4 vagas,
       **quando** publico, **então** a rota aparece em "Minhas rotas" e as viagens
-      das próximas quatro semanas ficam visíveis na busca.
+      das próximas quatro semanas ficam visíveis na tela da rota. Na busca, a
+      rota aparece com a US05.
 - [ ] **Dado** que nenhuma das pontas é um campus, **quando** tento publicar,
       **então** vejo "Uma das pontas precisa ser um campus da UTFPR" e nada é
       publicado.
@@ -319,7 +327,7 @@ alguém liberou **para que** eu resolva a carona de um dia específico.
 
 ---
 
-### US11 — Gerenciar a minha rota · `Must Have` · `M` · Status: `Ready`
+### US11 — Gerenciar a minha rota · `Must Have` · `M` · Status: `Live`
 
 **Como** motorista, **eu quero** ajustar ou encerrar a rota que publiquei **para
 que** ela reflita a minha realidade quando o semestre ou a rotina mudam.
@@ -328,16 +336,24 @@ que** ela reflita a minha realidade quando o semestre ou a rotina mudam.
 
 - [ ] **Dado** que altero o ponto de encontro, o rateio sugerido ou aumento o
       número de vagas, **quando** salvo, **então** a mudança vale para as viagens
-      futuras e quem tem vaga confirmada continua com ela.
+      futuras e quem tem vaga confirmada continua com ela. O rateio entra com a
+      US16, e quem tem vaga, com a assinatura (US07).
 - [ ] **Dado** que tento reduzir as vagas abaixo do número de vagas já ocupadas
       em uma viagem futura, **quando** salvo, **então** vejo quantas estão
-      ocupadas e a redução é recusada.
+      ocupadas e a redução é recusada. Entra com a assinatura (US07): até lá,
+      nenhuma vaga está ocupada.
 - [ ] **Dado** que tento alterar dia da semana ou horário de uma rota com viagem
       futura já ocupada, **quando** salvo, **então** vejo que isso exige encerrar
-      a rota e publicar outra, e nada é alterado.
+      a rota e publicar outra, e nada é alterado. Entra com a assinatura (US07).
 - [ ] **Dado** que encerro a rota, **quando** confirmo, **então** as viagens
       futuras somem da agenda de todo mundo com aviso do encerramento, e as
-      viagens já realizadas permanecem no histórico.
+      viagens já realizadas permanecem no histórico. Encerrar já tira a rota de
+      "Minhas rotas" e mantém a linha no banco; a agenda e o aviso entram com a
+      US07 e a US08.
+
+Também entregue (spec #8): excluir a rota, a página não encontrada para o
+endereço que o app não conhece e para a rota que a pessoa não pode ler, e a
+faixa que diz a causa de uma falha do servidor no app inteiro.
 
 **Regras relacionadas:** RN03, RN12, RN13, RN15
 
@@ -517,6 +533,30 @@ basta.
 
 ---
 
+### US20 — Saber quando estou sem internet · `Should Have` · `S` · Status: `Live`
+
+**Como** pessoa que usa o app no celular, **eu quero** saber na hora que fiquei
+sem internet **para que** eu não perca o que digitei tentando uma ação que não
+vai chegar ao servidor.
+
+**Critérios de aceite:**
+
+- [ ] **Dado** que estou com o app aberto, **quando** a internet cai, **então**
+      vejo, em qualquer tela, um aviso de que estou sem internet e de que o que
+      depende do servidor fica desligado até a conexão voltar.
+- [ ] **Dado** que estou sem internet, **quando** olho um botão que precisa do
+      servidor (entrar, criar conta, publicar, salvar, encerrar, excluir),
+      **então** ele está desligado, uma frase diz que ele precisa de conexão, e
+      o que eu já digitei continua no formulário.
+- [ ] **Dado** que a internet volta, **quando** olho a tela, **então** o aviso
+      some e os botões voltam, sem eu precisar recarregar.
+- [ ] **Dado** que instalei o app no celular, **quando** abro sem internet,
+      **então** ele abre com o aviso, e não uma tela em branco.
+
+**Regras relacionadas:** nenhuma. A agenda guardada no aparelho continua na US17.
+
+---
+
 ## 🛡️ 5. Regras de Negócio (Constraints)
 
 | ID   | Regra                                                                                                                                                                        |
@@ -606,6 +646,13 @@ basta.
 | :--------- | :----- | :---------------------------------------------------------------------------------------------------------- |
 | 20/09/2026 | 1.0.0  | Versão inicial: visão, glossário, atores, US01–US19, RN01–RN18, fora de escopo e requisitos não funcionais. |
 | 30/09/2026 | 1.1.0  | Pontos de desistência do protótipo (Atividade 05): novos critérios de aceite em US07 e US09.                |
+| 07/10/2026 | 1.2.0  | Revisão cruzada da Entrega 1: visitante não vê "foto" (o produto não guarda foto) e frase do administrador corrigida. |
+| 18/11/2026 | 1.3.0  | US01 entregue (`Live`, spec #1): o aviso de conta pendente ao entrar passa para a US02, e a US01 trata a conta pendente no novo cadastro, separada da conta ativa. |
+| 26/11/2026 | 1.4.0  | US04 entregue (`Live`, spec #4): as viagens das quatro semanas aparecem na tela da rota; na busca, a rota entra com a US05. |
+| 03/12/2026 | 1.5.0  | US02 entregue (`Live`, spec #2): quem entra chega em "Minhas rotas" até a agenda existir (US08); com o Supabase Auth, o cadastro repetido de conta pendente recebe a mensagem de verificação, e o reenvio fica na tela de entrada. |
+| 05/12/2026 | 1.6.0  | US11 entregue (`Live`, spec #8): editar, encerrar e excluir a rota; o rateio entra com a US16, e as recusas por vaga ocupada e os avisos a quem assina, com a US07. |
+| 05/12/2026 | 1.7.0  | Nova história US20 (Atividade 16, ID3): o aviso de sem internet; a agenda no aparelho continua na US17. |
+| 05/12/2026 | 1.8.0  | US20 entregue (`Live`, spec #48): o aviso, os botões desligados com a frase e o app que abre sem internet pelo service worker, conferido no build de produção; a conferência no celular entra pela Issue #55. |
 
 ---
 

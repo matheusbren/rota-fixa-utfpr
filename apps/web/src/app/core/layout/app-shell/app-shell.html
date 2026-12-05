@@ -1,0 +1,36 @@
+<div class="drawer bg-base-200 text-base-content lg:drawer-open">
+  <input
+    #drawerToggle
+    id="app-drawer"
+    type="checkbox"
+    class="drawer-toggle"
+    tabindex="-1"
+    aria-hidden="true"
+    [checked]="drawerOpen()"
+    (change)="drawerOpen.set(drawerToggle.checked)"
+  />
+  <div class="drawer-content flex min-h-dvh flex-col">
+    <app-top-bar (menuOpen)="openDrawer()" />
+    @if (!online()) {
+      <app-offline-banner />
+    }
+    @if (apiProblemMessage(); as message) {
+      <p role="status" class="border-b border-error bg-danger-soft px-4 py-3 text-body text-error">
+        {{ message }}
+      </p>
+    }
+    <main class="flex-1 px-4 py-6">
+      <router-outlet />
+    </main>
+    <app-footer />
+  </div>
+  <div class="drawer-side">
+    <label for="app-drawer" aria-label="Fechar menu" class="drawer-overlay"></label>
+    <app-side-nav
+      [links]="navLinks()"
+      [showSignOut]="signedIn()"
+      (linkSelect)="closeDrawer()"
+      (signOut)="signOut()"
+    />
+  </div>
+</div>
