@@ -6,6 +6,13 @@
 
 - **Uma branch e um PR só:** `feature/8-gerenciar-a-minha-rota`, que parte de `a2ca9e7` (o topo
   da US02), com as 6 tarefas.
+- **Mudança de 05/12/2026, dois PRs:** o enunciado completo da Atividade 15 só abriu nesse dia.
+  Ele pede a troca dos services como tarefa técnica, num PR de manutenção, e a história em
+  outro. Por isso a Tarefa 1 foi levada, com o mesmo código, para a branch
+  `chore/20-dados-no-supabase` (#20), junto com a saída do json-server e do README, que estavam
+  na Tarefa 6. Esse PR é mesclado antes; depois a `develop` entra nesta branch, e o PR da
+  história mostra só o que é da história. Entrou também a Tarefa 7 (CA17, a emenda da spec),
+  que roda antes da Tarefa 6.
 - **Quem faz:** Matheus, tarefas 1, 2, 4, 5 e 6; Guilherme, tarefa 3.
 - **Ordem:** 1 → 2 → 4 → 5 → 6. A Tarefa 3 corre em paralelo desde o começo: parte de
   `a2ca9e7` e não espera ninguém. A Tarefa 4 precisa da 1 e da 2 já na branch. A Tarefa 6
@@ -349,8 +356,37 @@ depois da troca da Tarefa 1.
 - **O link "Editar":** um por item da lista de "Minhas rotas", ao lado do cartão. O
   `route-card` e o `route-detail` não mudam.
 
+### A tela da rota com resolver (contrato da Tarefa 7)
+
+- **O arquivo:** `features/search/route-detail/route-detail.resolver.ts`, com o
+  `routeDetailResolver`, e o `.spec.ts` dele. Ele não reaproveita o `fixedRouteResolver`: aquele
+  confere o dono e o estado da rota e manda a falha para "Minhas rotas"; a tela da rota mostra
+  qualquer rota que a pessoa pode ler e trata a falha nela mesma.
+- **O que ele devolve:** o resultado do `findById` quando é `found` ou `failed`, o mesmo objeto
+  que a tela já usa. Quando é `not-found`, um `RedirectCommand` para `/nao-encontrada`, com
+  `browserUrl: state.url`, como o resolver da tela de editar.
+- **A rota:** `search.routes.ts` ganha `resolve: { lookup: routeDetailResolver }`, e a tela
+  recebe o `lookup` por `input()`. Como o dado do `resolve` ganha do parâmetro da URL, um
+  `?lookup=x` não muda nada. A rota continua sem `authGuard`: quem não entrou cai no
+  `not-found`, porque a regra por linha não mostra rota nenhuma a ele.
+- **"Tentar de novo":** refaz a navegação para o mesmo endereço, e quem busca de novo é o
+  resolver (`onSameUrlNavigation: 'reload'` na navegação e `runGuardsAndResolvers: 'always'` na
+  rota). A tela deixa de injetar o `FixedRoutesService` e de ter o estado "não achei": sai o
+  bloco "Não achamos esta rota" do `route-detail.html`. Se esse caminho não funcionar, a saída
+  é a tela refazer a busca pelo Service e navegar para `/nao-encontrada` quando não achar; o
+  implementador relata qual dos dois usou.
+- **O `docs/architecture.md` vem antes do código:** na §4, a linha de `/rotas/:routeId` ganha o
+  `routeDetailResolver`, e o parágrafo "Resolver só nas telas que precisam do dado para abrir"
+  passa a dizer que a tela da rota também tem resolver, que a rota que não existe abre a página
+  não encontrada e que a falha fica na própria tela. O número da versão e o histórico ficam
+  para a Tarefa 6.
+
 ### O json-server depois da troca (Tarefa 6)
 
+- **Mudança de 05/12/2026:** esta parte passou para o PR de manutenção
+  (`chore/20-dados-no-supabase`, #20), porque o enunciado pede a saída do json-server junto com
+  a troca dos services. A #20 fecha com esse PR, e os três `TODO #20` que continuam passam a
+  ser `TODO #43`, a Issue aberta com o que sobrou. O texto abaixo é o plano original.
 - Sai do repositório depois de a prova passar, e só com o OK do Matheus: o `db.json`, o script
   `"api"` do `package.json` da raiz e a dependência (`npm uninstall json-server`, na raiz, que
   também acerta o `package-lock.json`). Os 13 câmpus passam a morar no `supabase/schema.sql`.
@@ -538,6 +574,45 @@ depois da troca da Tarefa 1.
     - quando a resposta vem vazia (`[]`), a tela avisa que não achou a rota;
     - `npm test` e `npm run lint` passam.
 
+- [ ] **Tarefa 7 — A tela da rota ganha o resolver** _(Matheus; entrou em 05/12/2026, com a
+      emenda da spec, e roda antes da Tarefa 6)_
+  - Depende de: Tarefa 2 (a página não encontrada) e Tarefa 5 (as sobras da triagem dela).
+  - Cobre: CA17.
+  - Contrato: "A tela da rota com resolver", em "Decisões técnicas".
+  - Da triagem da Tarefa 5 (`reviews/tarefa-05-decisoes-r1.md`), antes de tudo:
+    - depois do aviso "Não achamos esta rota. Ela pode já ter sido encerrada ou excluída.", o
+      botão "Salvar alterações" fica desligado, com uma linha no teste do "não achamos";
+    - o foco vai para o link "Minhas rotas" no "não achamos" e para o botão de confirmar
+      quando a gravação falha, com um teste de `document.activeElement` em cada caso;
+    - os comentários do `fixed-routes.service.ts` e os títulos dos dois testes que dizem
+      "devolve a rota encerrada" e "a rota excluída" passam a dizer o que o resultado traz: só
+      o estado.
+  - Teste primeiro: em `route-detail.resolver.spec.ts`, com o `FixedRoutesService` falso: a
+    rota achada é entregue; a falha é entregue; a rota que não existe vira o `RedirectCommand`
+    para `/nao-encontrada`, com o endereço pedido mantido. Em `route-detail.spec.ts`, pelo app
+    inteiro: `/rotas/<id>` de uma rota que o servidor acha mostra os dados; a que ele não acha
+    (lista vazia, 406 ou 400) mostra a página não encontrada, com o menu e com o endereço
+    mantido (`Location.path()`), sem a frase "Não achamos esta rota"; a busca que falha mostra
+    "Não foi possível carregar a rota. Tente de novo." e "Tentar de novo", que busca outra vez
+    e mostra os dados quando dá certo, ou a página não encontrada quando a rota não existe; o
+    `?publicada=1` continua mostrando "Rota publicada". Falha antes porque a rota não tem
+    `resolve` e a tela ainda busca por conta própria.
+  - Arquivos previstos: `docs/architecture.md` (§4, antes do código);
+    `features/search/search.routes.ts`; `features/search/route-detail/route-detail.resolver.ts`
+    e `.spec.ts` (novos); `features/search/route-detail/route-detail.ts`, `.html` e `.spec.ts`.
+    Para as sobras da triagem: `features/driver/route-form/route-form.ts`, `.html` e
+    `.spec.ts`; `core/data/fixed-routes.service.ts` e `.spec.ts` (só textos).
+  - Não mexe em: `features/driver/fixed-route.resolver.ts`; `app.routes.ts`; `my-routes.*` e
+    `route-card.*`; `upcoming-trips.*`; `core/http/` e `core/layout/`.
+  - Pronto quando:
+    - `/rotas/999999` e `/rotas/abc` mostram a página não encontrada, com o endereço mantido
+      na barra;
+    - a tela de uma rota minha abre já com os dados, e quem chega pelo envio vê "Rota
+      publicada";
+    - com a rede desligada, a tela da rota mostra a frase da falha e "Tentar de novo";
+      religando a rede, o botão traz os dados;
+    - `npm test`, `npm run lint` e `npm run build` passam.
+
 - [ ] **Tarefa 6 — Provar com duas contas e fazer a faxina** _(Matheus; a prova quem faz é
       ele)_
   - Depende de: todas.
@@ -551,6 +626,16 @@ depois da troca da Tarefa 1.
     - os testes do interceptor e dos Services citam o CA1 e o CA2 desta spec;
     - o texto do `TODO #20` do conflito e o parágrafo do `authInterceptor` na §2.1 já mudaram
       na Tarefa 1: não procurar de novo.
+  - Mudança de 05/12/2026: o `db.json`, o `package.json`, o `package-lock.json` e o trecho do
+    README sobre o json-server saíram desta tarefa e foram para o PR de manutenção
+    (`chore/20-dados-no-supabase`, #20). O `grep` do "Pronto quando" passa a procurar
+    `TODO #43`. A prova ganha os dois pedidos do enunciado, feitos pelo terminal: o `DELETE`
+    na rota da conta A com o token da conta B, e a lista sem token nenhum; os dois devolvem
+    `[]`, e a rota da conta A continua no painel.
+  - Da triagem da Tarefa 5 (`reviews/tarefa-05-decisoes-r1.md`), na faxina: o
+    `docs/design-tokens.md` passa a dizer que o botão secundário desligado usa o token
+    `disabled` também na borda, e que "Encerrar rota" é secundário (de perigo é só o "Sim,
+    encerrar", que confirma).
   - Da triagem da Tarefa 2 (`reviews/tarefa-02-decisoes-r1.md`), na faxina:
     - um teste no `app.spec.ts` que toca em "Voltar ao início", sem e com sessão;
     - o comentário da rota `nao-encontrada` no `app.routes.ts` diz que ela existe para dar
