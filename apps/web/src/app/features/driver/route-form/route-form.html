@@ -185,11 +185,21 @@ ou editar a que já existe (US11, CA5). -->
       {{ conflict.departureTime }})
     </p>
   }
+  <!-- Sem internet, o botão fica desligado e aponta também para a frase que diz por quê (US20, CA5);
+  o motivo que já valia, a rota que não foi achada, continua junto. -->
   <button
     type="submit"
     class="btn btn-primary mt-3 w-full text-button focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:bg-disabled disabled:text-text-disabled"
-    [disabled]="form.invalid || busy() || routeGone()"
-    [attr.aria-describedby]="routeGone() ? 'route-form-route-gone' : null"
+    [disabled]="form.invalid || busy() || routeGone() || !online()"
+    [attr.aria-describedby]="
+      routeGone()
+        ? online()
+          ? 'route-form-route-gone'
+          : 'route-form-route-gone route-form-submit-offline-hint'
+        : online()
+          ? null
+          : 'route-form-submit-offline-hint'
+    "
   >
     @if (submitting()) {
       <span class="loading loading-spinner" aria-hidden="true"></span>
@@ -198,11 +208,17 @@ ou editar a que já existe (US11, CA5). -->
       {{ text.submit }}
     }
   </button>
+  @if (!online()) {
+    <p id="route-form-submit-offline-hint" class="text-caption text-text-muted">
+      {{ offlineActionHint }}
+    </p>
+  }
 </form>
 
 <!-- Encerrar e excluir ficam abaixo do formulário, e só na tela de editar (US11, CA9 e CA10). Cada
 uma pede a confirmação aqui mesmo, em dois toques: o primeiro troca os dois botões pela pergunta, e
-só o segundo envia. Enquanto uma gravação está em andamento, nenhum destes botões responde. -->
+só o segundo envia. Enquanto uma gravação está em andamento, nenhum destes botões responde. Sem
+internet, os que gravam ficam desligados, cada um com a frase logo abaixo (US20, CA5). -->
 @if (route()) {
   @let asked = askedTexts();
   @let actionOutcome = actionResult();
@@ -248,7 +264,8 @@ só o segundo envia. Enquanto uma gravação está em andamento, nenhum destes b
         #confirmButton
         type="button"
         class="btn btn-error w-full text-button hover:bg-danger-hover focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:bg-disabled disabled:text-text-disabled"
-        [disabled]="busy()"
+        [disabled]="busy() || !online()"
+        [attr.aria-describedby]="online() ? null : 'route-form-confirm-offline-hint'"
         (click)="confirm()"
       >
         @if (acting()) {
@@ -258,6 +275,12 @@ só o segundo envia. Enquanto uma gravação está em andamento, nenhum destes b
           {{ asked.confirm }}
         }
       </button>
+      @if (!online()) {
+        <p id="route-form-confirm-offline-hint" class="text-caption text-text-muted">
+          {{ offlineActionHint }}
+        </p>
+      }
+      <!-- Desistir não precisa do servidor: "Manter a rota" continua ligado sem internet. -->
       <button
         type="button"
         class="btn w-full border-2 border-base-content bg-base-100 text-button hover:bg-base-200 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:border-disabled disabled:bg-disabled disabled:text-text-disabled"
@@ -271,21 +294,33 @@ só o segundo envia. Enquanto uma gravação está em andamento, nenhum destes b
         #closeTrigger
         type="button"
         class="btn w-full border-2 border-base-content bg-base-100 text-button hover:bg-base-200 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:border-disabled disabled:bg-disabled disabled:text-text-disabled"
-        [disabled]="busy()"
+        [disabled]="busy() || !online()"
+        [attr.aria-describedby]="online() ? null : 'route-form-close-offline-hint'"
         (click)="ask('close')"
       >
         Encerrar rota
       </button>
+      @if (!online()) {
+        <p id="route-form-close-offline-hint" class="text-caption text-text-muted">
+          {{ offlineActionHint }}
+        </p>
+      }
       <!-- Excluir não tem volta: é o botão de perigo (design-tokens.md, "Estados de botão"). -->
       <button
         #removeTrigger
         type="button"
         class="btn btn-error w-full text-button hover:bg-danger-hover focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:bg-disabled disabled:text-text-disabled"
-        [disabled]="busy()"
+        [disabled]="busy() || !online()"
+        [attr.aria-describedby]="online() ? null : 'route-form-remove-offline-hint'"
         (click)="ask('remove')"
       >
         Excluir rota
       </button>
+      @if (!online()) {
+        <p id="route-form-remove-offline-hint" class="text-caption text-text-muted">
+          {{ offlineActionHint }}
+        </p>
+      }
     }
   </div>
 }

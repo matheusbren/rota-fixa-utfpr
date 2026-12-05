@@ -75,7 +75,7 @@ Guilherme:            Tarefa 2 (depois da Tarefa 1 estar na branch)
     `features/auth/resend-verification/` (`.ts`, `.html` e `.spec.ts` de cada).
   - Não mexe em: `core/`, `shared/` e `features/driver/`.
 
-- [ ] **Tarefa 3 — Desligar os botões do formulário da rota**
+- [x] **Tarefa 3 — Desligar os botões do formulário da rota**
   - Cobre: CA5 e CA7 (formulário da rota)
   - Teste primeiro: em `route-form.spec.ts`, no modo publicar e no modo editar, o evento
     `offline` desliga o botão de enviar, "Encerrar rota", "Excluir rota" e, com a janela
