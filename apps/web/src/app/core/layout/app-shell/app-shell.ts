@@ -2,6 +2,7 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { ActivatedRouteSnapshot, Router, RouterOutlet } from '@angular/router';
 import { authGuard } from '../../auth/auth.guards';
 import { AuthService } from '../../auth/auth.service';
+import { ApiProblem, ApiStatusService } from '../../http/api-status.service';
 import { Footer } from '../footer/footer';
 import { NavLink, SideNav } from '../side-nav/side-nav';
 import { TopBar } from '../top-bar/top-bar';
@@ -16,6 +17,15 @@ const SIGNED_IN_LINKS: NavLink[] = [
   { label: 'Minhas rotas', path: '/minhas-rotas' },
   { label: 'Publicar uma rota fixa', path: '/minhas-rotas/nova' },
 ];
+
+// A frase da faixa de erro para cada problema do servidor de dados (US11, CA15 e CA16). Ela diz a
+// causa, para o app inteiro; a frase da tela, que diz o que não deu certo e o que fazer, continua lá.
+const API_PROBLEM_MESSAGES: Record<ApiProblem, string> = {
+  offline: 'Sem conexão. Confira a internet e tente de novo.',
+  server: 'O servidor não respondeu. Tente de novo em instantes.',
+  forbidden: 'Você não tem permissão para fazer isso.',
+  'session-expired': 'A sua sessão acabou. Entre de novo.',
+};
 
 // A tela aberta pede conta: o `authGuard` está no `canActivate` dela ou de uma das rotas que a
 // contêm (em "Minhas rotas", na rota mãe; app.routes.ts). É o próprio guard que marca a tela, então
@@ -40,9 +50,17 @@ function isBehindAuthGuard(root: ActivatedRouteSnapshot): boolean {
 export class AppShell {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly apiStatus = inject(ApiStatusService);
 
   protected readonly signedIn = this.auth.signedIn;
   protected readonly navLinks = computed(() => (this.signedIn() ? SIGNED_IN_LINKS : GUEST_LINKS));
+
+  // A frase da faixa de erro, ou `null` quando o servidor de dados não tem problema e a faixa não
+  // aparece.
+  protected readonly apiProblemMessage = computed(() => {
+    const problem = this.apiStatus.problem();
+    return problem === null ? null : API_PROBLEM_MESSAGES[problem];
+  });
 
   protected readonly drawerOpen = signal(false);
 
