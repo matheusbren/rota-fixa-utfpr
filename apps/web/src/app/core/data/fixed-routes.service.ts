@@ -297,7 +297,7 @@ export class FixedRoutesService {
   // (CA11): sem as rotas ativas não há como conferir, então nada é gravado. O `errorInterceptor`
   // avisa a causa, na faixa da casca, e devolve o mesmo erro; é aqui que a falha continua virando o
   // resultado que a tela espera (architecture.md §2.1).
-  // TODO #20: o conflito ainda é conferido aqui, sobre as rotas ativas lidas da tabela
+  // TODO #43: o conflito ainda é conferido aqui, sobre as rotas ativas lidas da tabela
   // `fixed_routes`; a conferência vai para o banco, e a tela não muda (architecture.md §2.1).
   publish(route: NewFixedRoute): Observable<FixedRoutePublication> {
     const row = toNewFixedRouteRow(route);

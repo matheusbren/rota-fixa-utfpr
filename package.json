@@ -9,12 +9,10 @@
     "build": "npm run build -w apps/web",
     "test": "npm run test -w apps/web",
     "lint": "npm run lint -w apps/web",
-    "format": "prettier --write .",
-    "api": "json-server db.json"
+    "format": "prettier --write ."
   },
   "devDependencies": {
     "eslint-config-prettier": "^10.1.8",
-    "json-server": "^1.0.0-beta.15",
     "prettier": "^3.9.10"
   }
 }
