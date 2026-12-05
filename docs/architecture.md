@@ -1,8 +1,8 @@
 # 🛠️ Architecture / SSD
 
 **Projeto:** Rota Fixa UTFPR
-**Versão:** 1.4.2
-**Última atualização:** 03/12/2026
+**Versão:** 1.5.1
+**Última atualização:** 05/12/2026
 
 > 🤖 **O `prd.md` responde _o quê_ o produto faz. Este responde _onde as coisas
 > moram e como se chamam_.** Detalhe de tela — rota, componente, contrato —
@@ -21,14 +21,14 @@
 > Onde a IDE agêntica busca a verdade. **Isto é o índice; a configuração mora
 > nos arquivos** — documento não configura ferramenta.
 
-| Fonte | Onde configurar | Serve para |
-| :---- | :-------------- | :--------- |
-| Constituição da IA | `.agents/rules/utf-rules.md` (via `CLAUDE.md`) | Regras inegociáveis: fases do SDD, 2 rodadas, revisores distintos, Gitflow |
-| Fluxos da IA | `.agents/workflows/` | PRD, backlog, design, architecture, setup, ciclo por Issue, ciclo por tarefa, tutor |
-| Agentes (subagentes) | `.agents/agents/` (cascas em `.claude/`, `.cursor/`, `.opencode/`) | Implementador, revisores, auditor final e tutor |
-| Ficha da disciplina | `docs/checklist.md` | Regras do projeto, IDs e entregas |
-| Protótipo (Stitch/Figma) | [Figma](https://www.figma.com/design/7LUuKjXUh2FhHPhXC0XAvY/Rota-Fixa-UTFPR) | Telas, jornadas e hierarquia visual (ID1) |
-| MCPs da IDE | GitHub (Issues e PRs) e Context7 (documentação atual de Angular, json-server e Supabase), configurados na ferramenta de cada integrante, fora do repositório | Contexto exato do projeto para o agente (ID32); toda versão e todo padrão registrados aqui foram conferidos na documentação atual, não na memória do modelo |
+| Fonte                    | Onde configurar                                                                                                                                              | Serve para                                                                                                                                                  |
+| :----------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Constituição da IA       | `.agents/rules/utf-rules.md` (via `CLAUDE.md`)                                                                                                               | Regras inegociáveis: fases do SDD, 2 rodadas, revisores distintos, Gitflow                                                                                  |
+| Fluxos da IA             | `.agents/workflows/`                                                                                                                                         | PRD, backlog, design, architecture, setup, ciclo por Issue, ciclo por tarefa, tutor                                                                         |
+| Agentes (subagentes)     | `.agents/agents/` (cascas em `.claude/`, `.cursor/`, `.opencode/`)                                                                                           | Implementador, revisores, auditor final e tutor                                                                                                             |
+| Ficha da disciplina      | `docs/checklist.md`                                                                                                                                          | Regras do projeto, IDs e entregas                                                                                                                           |
+| Protótipo (Stitch/Figma) | [Figma](https://www.figma.com/design/7LUuKjXUh2FhHPhXC0XAvY/Rota-Fixa-UTFPR)                                                                                 | Telas, jornadas e hierarquia visual (ID1)                                                                                                                   |
+| MCPs da IDE              | GitHub (Issues e PRs) e Context7 (documentação atual de Angular, json-server e Supabase), configurados na ferramenta de cada integrante, fora do repositório | Contexto exato do projeto para o agente (ID32); toda versão e todo padrão registrados aqui foram conferidos na documentação atual, não na memória do modelo |
 
 ---
 
@@ -149,30 +149,35 @@
   desde o início: cada um nasce quando passa a ter o que fazer.
   - `authInterceptor`: nasce com o Supabase Auth, na Atividade 14, e coloca
     `Authorization: Bearer <accessToken>` em toda requisição a
-    `environment.apiUrl` quando há sessão. Enquanto os dados estão no
-    json-server, que ignora o cabeçalho, o token já viaja: a troca da
-    Atividade 15 só acrescenta o `apikey` (a chave publicável) e muda o
-    `apiUrl`. Na E2 não existia: não teria nada a acrescentar, e criá-lo vazio
-    seria uma indireção sem ganho. Duas regras dele:
+    `environment.apiUrl` quando há sessão. Desde a Atividade 15, com os dados
+    nas tabelas do Supabase, coloca também o `apikey` (a chave publicável),
+    **sempre**, com ou sem sessão: quem entrou vai com os dois cabeçalhos e é
+    o papel `authenticated` no banco; o visitante vai só com o `apikey`, sem
+    `Authorization`, e é o papel `anon`. Só ele conhece a chave: nenhum
+    Service a escreve. Na E2 não existia: não teria nada a acrescentar, e
+    criá-lo vazio seria uma indireção sem ganho. Duas regras dele:
     - **O endereço é o `apiUrl` seguido de `/`**, como os Services o montam
-      (`${environment.apiUrl}/fixed_routes`). Sem a barra, um endereço de
-      outro servidor que só começa com as mesmas letras
-      (`http://localhost:30001`) receberia o token da pessoa.
+      (`${environment.apiUrl}/fixed_routes`). Sem a barra, um endereço que só
+      começa com as mesmas letras (`…/rest/v11/fixed_routes`), e que não é o
+      servidor de dados, receberia a chave e o token da pessoa.
     - **A requisição ao `apiUrl` espera a sessão guardada no navegador ser
       lida** (`whenReady()`, a mesma espera dos guards, §4): logo que o app
       abre, ela sairia sem o token de quem já tinha entrado. O token é lido na
       hora de cada requisição, então vai o renovado e, depois de "Sair",
       nenhum.
-  - `errorInterceptor`: nasce com a primeira história que precise traduzir
-    401 ou falta de rede no app inteiro. A partir daí é o único lugar que
-    traduz erro HTTP em mensagem de gente (sem código técnico na tela — PRD
-    §7). 401 encerra a sessão, e só isso: quem leva a pessoa para `/entrar` é
-    a casca, que reage ao fim da sessão (§4), e uma segunda navegação daqui
-    disputaria com a dela. Falta de rede vira "Sem conexão"; o resto vira uma
-    mensagem genérica em português. A tela recebe a mensagem pronta. Ele
-    confere o endereço pela mesma regra da barra do `authInterceptor`. Até
-    ele nascer, o Service converte a falha no resultado que a tela espera,
-    como o `AuthService` faz no cadastro (US01).
+  - `errorInterceptor`: nasce na Atividade 15, com a história de gerenciar a
+    rota (US11). É o lugar único por onde passa todo erro do servidor de
+    dados: ele avisa a **causa** numa faixa da casca, para o app inteiro (sem
+    código técnico na tela — PRD §7), e **devolve o mesmo erro**. Falta de
+    rede vira "Sem conexão"; erro do servidor (500 ou mais), 403 e 401 têm
+    cada um a sua frase em português; os outros 4xx são assunto da tela e
+    não acendem a faixa. 401 também encerra a sessão, e só isso: quem leva a
+    pessoa para `/entrar` é a casca, que reage ao fim da sessão (§4), e uma
+    segunda navegação daqui disputaria com a dela. Ele **não substitui o
+    Service**: o Service continua convertendo a falha no resultado que a tela
+    espera (`failed`, `not-found`), como o `AuthService` faz no cadastro
+    (US01), e a tela continua dizendo o que não deu certo e o que fazer. Ele
+    confere o endereço pela mesma regra da barra do `authInterceptor`.
   - **API pública de terceiros** (o ViaCEP da US04): a falha dela não é erro
     da tela inteira, é de um campo só. Por isso o Service devolve o erro, e
     quem chama o traduz em aviso no próprio campo, sem travar o resto do
@@ -213,44 +218,44 @@ Figma, está no `design-tokens.md`.
 
 **Cores no tema do DaisyUI (`rota-fixa`)**
 
-| Token | Hex | Variável do tema | Classe de exemplo |
-| :---- | :-- | :--------------- | :---------------- |
-| `primary` | `#F5B800` | `--color-primary` | `btn-primary`, `bg-primary` |
-| `text-on-primary` | `#1D2226` | `--color-primary-content` | `text-primary-content` |
-| `surface` | `#FFFFFF` | `--color-base-100` | `bg-base-100` |
-| `background` | `#EDEFEA` | `--color-base-200` | `bg-base-200` |
-| `border` | `#CDD2CB` | `--color-base-300` | `border-base-300` |
-| `text` | `#1D2226` | `--color-base-content` | `text-base-content` |
-| `surface-dark` | `#1D2226` | `--color-neutral` | `bg-neutral` |
-| `text-on-dark` | `#FFFFFF` | `--color-neutral-content` | `text-neutral-content` |
-| `danger` | `#B3261E` | `--color-error` (texto branco em `--color-error-content`) | `btn-error`, `bg-error` |
-| `success` | `#1B6E43` | `--color-success` (texto branco em `--color-success-content`) | `bg-success` |
+| Token             | Hex       | Variável do tema                                              | Classe de exemplo           |
+| :---------------- | :-------- | :------------------------------------------------------------ | :-------------------------- |
+| `primary`         | `#F5B800` | `--color-primary`                                             | `btn-primary`, `bg-primary` |
+| `text-on-primary` | `#1D2226` | `--color-primary-content`                                     | `text-primary-content`      |
+| `surface`         | `#FFFFFF` | `--color-base-100`                                            | `bg-base-100`               |
+| `background`      | `#EDEFEA` | `--color-base-200`                                            | `bg-base-200`               |
+| `border`          | `#CDD2CB` | `--color-base-300`                                            | `border-base-300`           |
+| `text`            | `#1D2226` | `--color-base-content`                                        | `text-base-content`         |
+| `surface-dark`    | `#1D2226` | `--color-neutral`                                             | `bg-neutral`                |
+| `text-on-dark`    | `#FFFFFF` | `--color-neutral-content`                                     | `text-neutral-content`      |
+| `danger`          | `#B3261E` | `--color-error` (texto branco em `--color-error-content`)     | `btn-error`, `bg-error`     |
+| `success`         | `#1B6E43` | `--color-success` (texto branco em `--color-success-content`) | `bg-success`                |
 
 Raio de caixa 12 px (`--radius-box`), de botão e campo 8 px (`--radius-field`) e de
 etiqueta 4 px (`--radius-selector`); borda de 1 px e `--depth: 0` (sem sombra).
 
 **Cores no `@theme` (o DaisyUI não tem papel para elas)**
 
-| Token | Hex | Variável no `@theme` | Classe de exemplo |
-| :---- | :-- | :------------------- | :---------------- |
-| `primary-hover` | `#DCA400` | `--color-primary-hover` | `hover:bg-primary-hover` |
+| Token                 | Hex       | Variável no `@theme`          | Classe de exemplo        |
+| :-------------------- | :-------- | :---------------------------- | :----------------------- |
+| `primary-hover`       | `#DCA400` | `--color-primary-hover`       | `hover:bg-primary-hover` |
 | `surface-dark-active` | `#30383E` | `--color-surface-dark-active` | `bg-surface-dark-active` |
-| `text-muted` | `#545B61` | `--color-text-muted` | `text-text-muted` |
-| `danger-hover` | `#921F18` | `--color-danger-hover` | `hover:bg-danger-hover` |
-| `danger-soft` | `#FBE9E7` | `--color-danger-soft` | `bg-danger-soft` |
-| `success-soft` | `#E3F1E8` | `--color-success-soft` | `bg-success-soft` |
-| `disabled` | `#DCDFDA` | `--color-disabled` | `bg-disabled` |
-| `text-disabled` | `#80867F` | `--color-text-disabled` | `text-text-disabled` |
-| `focus` | `#1D2226` | `--color-focus` | `ring-focus` |
+| `text-muted`          | `#545B61` | `--color-text-muted`          | `text-text-muted`        |
+| `danger-hover`        | `#921F18` | `--color-danger-hover`        | `hover:bg-danger-hover`  |
+| `danger-soft`         | `#FBE9E7` | `--color-danger-soft`         | `bg-danger-soft`         |
+| `success-soft`        | `#E3F1E8` | `--color-success-soft`        | `bg-success-soft`        |
+| `disabled`            | `#DCDFDA` | `--color-disabled`            | `bg-disabled`            |
+| `text-disabled`       | `#80867F` | `--color-text-disabled`       | `text-text-disabled`     |
+| `focus`               | `#1D2226` | `--color-focus`               | `ring-focus`             |
 
 **Fonte, tipografia e raios no `@theme`**
 
-| Papel | Valor | Variável no `@theme` |
-| :---- | :---- | :------------------- |
-| Toda a interface: títulos, horários, texto e botões | Overpass, pesos 400, 600, 700, 800 e 900 (Google Fonts, no `index.html`) | `--font-sans` |
-| Ícones | Material Symbols Rounded (Google Fonts, no `index.html`) | fonte de ícones, sem variável |
-| Escala de texto | `display`, `time`, `title-1`, `title-2`, `body`, `body-strong`, `label`, `caption`, `tab`, `button` (tamanhos no `design-tokens.md`) | `--text-<token>`, com `--line-height` e `--font-weight` |
-| Raios | `radius-sm` 4 px, `radius-md` 8 px, `radius-lg` 12 px | `--radius-sm`, `--radius-md`, `--radius-lg` (`rounded-full` já é do Tailwind) |
+| Papel                                               | Valor                                                                                                                                | Variável no `@theme`                                                          |
+| :-------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------- |
+| Toda a interface: títulos, horários, texto e botões | Overpass, pesos 400, 600, 700, 800 e 900 (Google Fonts, no `index.html`)                                                             | `--font-sans`                                                                 |
+| Ícones                                              | Material Symbols Rounded (Google Fonts, no `index.html`)                                                                             | fonte de ícones, sem variável                                                 |
+| Escala de texto                                     | `display`, `time`, `title-1`, `title-2`, `body`, `body-strong`, `label`, `caption`, `tab`, `button` (tamanhos no `design-tokens.md`) | `--text-<token>`, com `--line-height` e `--font-weight`                       |
+| Raios                                               | `radius-sm` 4 px, `radius-md` 8 px, `radius-lg` 12 px                                                                                | `--radius-sm`, `--radius-md`, `--radius-lg` (`rounded-full` já é do Tailwind) |
 
 **Breakpoints:** os padrões do Tailwind (`sm` 640, `md` 768, `lg` 1024 e `xl`
 1280 px), sem configuração extra.
@@ -262,20 +267,20 @@ etiqueta 4 px (`--radius-selector`); borda de 1 px e `--depth: 0` (sem sombra).
 > manutenção. O `package-lock.json` guarda a versão exata de cada pacote; esta
 > tabela registra a linha que vale para o semestre.
 
-| Ferramenta | Versão | Observação |
-| :--------- | :----- | :--------- |
-| Angular (core, router, forms, service-worker) | 22.2 | standalone e zoneless, como a §2 pede |
-| Angular CLI e `@angular/build` | 22.2 | o `@angular/build` é quem compila, serve e roda os testes |
-| TypeScript | 6.0 | o modo `strict` já vem ligado nesta linha |
-| Vitest + jsdom | 5.1 + 30.1 | o jsdom é o navegador simulado em que os testes rodam, no terminal |
-| Tailwind CSS + `@tailwindcss/postcss` | 4.3 | entra pelo PostCSS (`apps/web/.postcssrc.json`), como o `ng new --style=tailwind` gera |
-| DaisyUI | 5.7 | com `themes: false`: só o tema `rota-fixa` existe, inclusive no modo escuro do aparelho |
-| json-server | 1.0.0-beta.15 | a linha 1 da §2; instalado na raiz, onde está o `db.json` |
-| ESLint + angular-eslint + typescript-eslint | 10.14 + 22.6 + 8.72.1 | o typescript-eslint fica na mesma versão que o angular-eslint usa; os dois sobem juntos, senão nasce um `node_modules` dentro de `apps/web` |
-| Prettier + eslint-config-prettier | 3.9 + 10.1 | na raiz, valendo para o repositório inteiro |
+| Ferramenta                                    | Versão                | Observação                                                                                                                                  |
+| :-------------------------------------------- | :-------------------- | :------------------------------------------------------------------------------------------------------------------------------------------ |
+| Angular (core, router, forms, service-worker) | 22.2                  | standalone e zoneless, como a §2 pede                                                                                                       |
+| Angular CLI e `@angular/build`                | 22.2                  | o `@angular/build` é quem compila, serve e roda os testes                                                                                   |
+| TypeScript                                    | 6.0                   | o modo `strict` já vem ligado nesta linha                                                                                                   |
+| Vitest + jsdom                                | 5.1 + 30.1            | o jsdom é o navegador simulado em que os testes rodam, no terminal                                                                          |
+| Tailwind CSS + `@tailwindcss/postcss`         | 4.3                   | entra pelo PostCSS (`apps/web/.postcssrc.json`), como o `ng new --style=tailwind` gera                                                      |
+| DaisyUI                                       | 5.7                   | com `themes: false`: só o tema `rota-fixa` existe, inclusive no modo escuro do aparelho                                                     |
+| json-server                                   | 1.0.0-beta.15         | a linha 1 da §2; instalado na raiz, onde está o `db.json`                                                                                   |
+| ESLint + angular-eslint + typescript-eslint   | 10.14 + 22.6 + 8.72.1 | o typescript-eslint fica na mesma versão que o angular-eslint usa; os dois sobem juntos, senão nasce um `node_modules` dentro de `apps/web` |
+| Prettier + eslint-config-prettier             | 3.9 + 10.1            | na raiz, valendo para o repositório inteiro                                                                                                 |
 
 - **Opções do `ng new`:** `--style=tailwind --routing --ssr=false --zoneless
-  --ai-config=none --test-runner=vitest`, com `--skip-git` e `--skip-install`.
+--ai-config=none --test-runner=vitest`, com `--skip-git` e `--skip-install`.
   Sem SSR porque o deploy na Vercel é de site estático e o MVP não precisa de
   renderização no servidor.
 - **Nomes de arquivo:** o guia de estilo 2025 do gerador da linha 22 (`app.ts`,
@@ -342,10 +347,10 @@ O `package.json` da raiz declara os subprojetos e concentra os comandos:
   "scripts": {
     "start": "npm run start -w apps/web",
     "build": "npm run build -w apps/web",
-    "test":  "npm run test -w apps/web",
-    "lint":  "npm run lint -w apps/web",
+    "test": "npm run test -w apps/web",
+    "lint": "npm run lint -w apps/web",
     "format": "prettier --write .",
-    "api":   "json-server db.json"
+    "api": "json-server db.json"
   }
 }
 ```
@@ -403,15 +408,15 @@ também, mesmo usada num domínio só; as outras caixas de um domínio só ficam
 na feature; caixa da moldura do app vai para `core/layout/`. Os seletores
 são os do mapa.
 
-| Onde mora | Componentes (`app-…`) | Por quê |
-| :-------- | :-------------------- | :------ |
-| `core/layout/` | `app-shell` (o seletor já é `app-shell`), `top-bar`, `side-nav`, `footer`, `offline-page` | Moldura do app: uma instância, presente em quase toda tela |
-| `shared/ui/` | `route-plate`, `weekday-strip`, `weekday-picker`, `segmented-control`, `seat-meter`, `status-tag`, `trip-list`, `form-field`, `banner`, `offline-banner` | Aparecem em dois ou mais domínios (ex.: `route-plate` na busca, no detalhe e em minhas rotas) ou não conhecem domínio nenhum (ex.: `segmented-control`, que recebe as opções e devolve a escolhida) |
-| `features/auth/` | `sign-in`, `sign-up`, `resend-verification`, `brand-hero` | Só existem antes de entrar (a caixa de reenvio do e-mail de verificação está só na tela de entrar, US02) |
-| `features/agenda/` | `agenda`, `week-board`, `trip-card`, `release-seat-dialog` | Só na agenda (o `week-board` é a agenda no desktop largo) |
-| `features/search/` | `route-search`, `search-filters`, `route-list`, `route-detail`, `driver-card`, `contact-card`, `subscribe-panel` | Encontrar uma rota e decidir assinar |
-| `features/driver/` | `route-form`, `my-routes`, `route-card`, `trip-row`, `cancel-trip-dialog`, `trip-boarding`, `trip-summary`, `passenger-list`, `passenger-row` | Tudo o que só o motorista vê |
-| `features/profile/` | `profile`, `user-card`, `vehicle-form` | Perfil próprio e de terceiros |
+| Onde mora           | Componentes (`app-…`)                                                                                                                                    | Por quê                                                                                                                                                                                             |
+| :------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `core/layout/`      | `app-shell` (o seletor já é `app-shell`), `top-bar`, `side-nav`, `footer`, `offline-page`                                                                | Moldura do app: uma instância, presente em quase toda tela                                                                                                                                          |
+| `shared/ui/`        | `route-plate`, `weekday-strip`, `weekday-picker`, `segmented-control`, `seat-meter`, `status-tag`, `trip-list`, `form-field`, `banner`, `offline-banner` | Aparecem em dois ou mais domínios (ex.: `route-plate` na busca, no detalhe e em minhas rotas) ou não conhecem domínio nenhum (ex.: `segmented-control`, que recebe as opções e devolve a escolhida) |
+| `features/auth/`    | `sign-in`, `sign-up`, `resend-verification`, `brand-hero`                                                                                                | Só existem antes de entrar (a caixa de reenvio do e-mail de verificação está só na tela de entrar, US02)                                                                                            |
+| `features/agenda/`  | `agenda`, `week-board`, `trip-card`, `release-seat-dialog`                                                                                               | Só na agenda (o `week-board` é a agenda no desktop largo)                                                                                                                                           |
+| `features/search/`  | `route-search`, `search-filters`, `route-list`, `route-detail`, `driver-card`, `contact-card`, `subscribe-panel`                                         | Encontrar uma rota e decidir assinar                                                                                                                                                                |
+| `features/driver/`  | `route-form`, `my-routes`, `route-card`, `trip-row`, `cancel-trip-dialog`, `trip-boarding`, `trip-summary`, `passenger-list`, `passenger-row`            | Tudo o que só o motorista vê                                                                                                                                                                        |
+| `features/profile/` | `profile`, `user-card`, `vehicle-form`                                                                                                                   | Perfil próprio e de terceiros                                                                                                                                                                       |
 
 > 📌 **O que a US04 ratificou no mapa.** O `weekday-picker` (os dias da rota)
 > e o `segmented-control` ("Esta semana | 4 semanas") moram em `shared/ui/`
@@ -467,23 +472,24 @@ na US04).
 **Mapa inicial** — as telas do protótipo viram rotas. Toda rota de feature é
 carregada só quando a pessoa entra nela (`loadChildren` / `loadComponent`).
 
-| URL | Tela (`app-…`) | Feature | Acesso | Resolver |
-| :-- | :------------- | :------ | :----- | :------- |
-| `/` | — | — | redireciona para `/minhas-rotas` até a agenda existir (US08); depois, para `/agenda` | — |
-| `/entrar` | `sign-in` | `auth` | `guestGuard` | — |
-| `/criar-conta` | `sign-up` | `auth` | `guestGuard` | — |
-| `/agenda` | `agenda` | `agenda` | `authGuard` | — |
-| `/rotas` | `route-search` | `search` | público (visitante vê sem dado pessoal — RN17) | — |
-| `/rotas/:routeId` | `route-detail` | `search` | público, com as partes pessoais só para quem tem vaga | — |
-| `/minhas-rotas` | `my-routes` | `driver` | `authGuard` | — |
-| `/minhas-rotas/nova` | `route-form` | `driver` | `authGuard` (sem veículo, a tela convida a cadastrar — US03) | — |
-| `/minhas-rotas/:routeId/editar` | `route-form` | `driver` | `authGuard` + dono da rota | `fixedRouteResolver` |
-| `/viagens/:tripId/embarque` | `trip-boarding` | `driver` | `authGuard` + motorista da viagem | `tripResolver` |
-| `/perfil` | `profile` | `profile` | `authGuard` | — |
-| `/perfil/:userId` | `profile` | `profile` | `authGuard` | — |
-| `/moderacao` | — (US19) | `moderation` | `authGuard` + `adminGuard` | — |
-| `/sem-conexao` | `offline-page` | `core/layout` | público | — |
-| `**` | — | — | redireciona para `/rotas` | — |
+| URL                             | Tela (`app-…`)  | Feature       | Acesso                                                                                                             | Resolver             |
+| :------------------------------ | :-------------- | :------------ | :----------------------------------------------------------------------------------------------------------------- | :------------------- |
+| `/`                             | —               | —             | redireciona para `/minhas-rotas` até a agenda existir (US08); depois, para `/agenda`                               | —                    |
+| `/entrar`                       | `sign-in`       | `auth`        | `guestGuard`                                                                                                       | —                    |
+| `/criar-conta`                  | `sign-up`       | `auth`        | `guestGuard`                                                                                                       | —                    |
+| `/agenda`                       | `agenda`        | `agenda`      | `authGuard`                                                                                                        | —                    |
+| `/rotas`                        | `route-search`  | `search`      | público (visitante vê sem dado pessoal — RN17)                                                                     | —                    |
+| `/rotas/:routeId`               | `route-detail`  | `search`      | público, com as partes pessoais só para quem tem vaga                                                              | —                    |
+| `/minhas-rotas`                 | `my-routes`     | `driver`      | `authGuard`                                                                                                        | —                    |
+| `/minhas-rotas/nova`            | `route-form`    | `driver`      | `authGuard` (sem veículo, a tela convida a cadastrar — US03)                                                       | —                    |
+| `/minhas-rotas/:routeId/editar` | `route-form`    | `driver`      | `authGuard` + dono da rota                                                                                         | `fixedRouteResolver` |
+| `/viagens/:tripId/embarque`     | `trip-boarding` | `driver`      | `authGuard` + motorista da viagem                                                                                  | `tripResolver`       |
+| `/perfil`                       | `profile`       | `profile`     | `authGuard`                                                                                                        | —                    |
+| `/perfil/:userId`               | `profile`       | `profile`     | `authGuard`                                                                                                        | —                    |
+| `/moderacao`                    | — (US19)        | `moderation`  | `authGuard` + `adminGuard`                                                                                         | —                    |
+| `/sem-conexao`                  | `offline-page`  | `core/layout` | público                                                                                                            | —                    |
+| `/nao-encontrada`               | `not-found`     | `core/layout` | público (é para onde o `fixedRouteResolver` manda a rota que não existe ou não é de quem entrou)                   | —                    |
+| `**`                            | `not-found`     | `core/layout` | público: o endereço que nenhuma rota reconheceu abre a página não encontrada, dentro da casca, e continua na barra | —                    |
 
 **Guards e resolvers** — funções (`CanActivateFn`, `ResolveFn`), nunca
 classes (ID19), em `core/auth/` e ao lado da feature que os usa:
@@ -514,8 +520,10 @@ classes (ID19), em `core/auth/` e ao lado da feature que os usa:
   RLS do Supabase na E3 (PRD §3, coluna "Não pode").
 - Resolver só nas telas que precisam do dado para abrir (a edição da rota e
   o embarque): ele busca o dado pelo Service antes da tela abrir; se o
-  registro não existe (ou a rota foi encerrada), volta para a lista com aviso
-  em vez de abrir tela vazia. A tela da rota (`/rotas/:routeId`) não tem
+  registro não existe, não é de quem entrou (a RLS o esconde) ou a rota foi
+  encerrada, abre a página não encontrada (`/nao-encontrada`), com o endereço
+  pedido mantido na barra, em vez de abrir tela vazia; se a busca falha,
+  volta para a lista. A tela da rota (`/rotas/:routeId`) não tem
   resolver: a própria tela trata a rota que não existe e a falha da busca
   (CA14 da US04).
 
@@ -531,30 +539,30 @@ classes (ID19), em `core/auth/` e ao lado da feature que os usa:
 > A ponte entre o português do negócio (PRD §2) e o inglês do código.
 > **Dados e código em inglês, interface em português.**
 
-| Termo PRD (PT-BR) | Entidade/Tabela (EN) | Atributos principais |
-| :---------------- | :------------------- | :------------------- |
-| Usuário (passageiro, motorista, administrador) | `users` · `User` | id, email, fullName, phone, role (`member` \| `admin`), createdAt |
-| Veículo | `vehicles` · `Vehicle` | id, ownerId, model, color, plate |
-| Campus | `campuses` · `Campus` | id, name, city |
-| Rota fixa | `fixed_routes` · `FixedRoute` | id, driverId, campusId, direction (`to_campus` \| `from_campus`), neighborhood, meetingPoint, weekdays, departureTime, seats, suggestedFareCents, status (`active` \| `closed`), closedAt, createdAt |
-| Viagem | `trips` · `Trip` | id, routeId, departsAt, status (`scheduled` \| `cancelled` \| `completed`), cancelReason, cancelledAt, cancelledLate |
-| Assinatura | `subscriptions` · `Subscription` | id, routeId, passengerId, status (`active` \| `ended`), createdAt, endedAt |
-| Liberação | `seat_releases` · `SeatRelease` | id, tripId, subscriptionId, late, createdAt |
-| Reserva avulsa | `bookings` · `Booking` | id, tripId, passengerId, createdAt |
-| Falta | `absences` · `Absence` | id, userId, tripId, kind (`late_release` \| `no_show`), createdAt |
-| Avaliação | `ratings` · `Rating` | id, tripId, raterId, rateeId, score (1 a 5), comment, createdAt |
-| Denúncia | `reports` · `Report` | id, tripId, reporterId, reportedId, reason, status (`open` \| `closed`), createdAt |
-| Suspensão | `suspensions` · `Suspension` | id, userId, cause (`absences` \| `moderation`), justification, startsAt, endsAt, createdBy |
-| Aviso de mudança (US18) | `notifications` · `Notification` | id, userId, tripId, kind, message, readAt, createdAt |
-| Motorista | papel, não tabela | é o `users` que tem `vehicles`; aparece como `driverId` na rota |
-| Passageiro | papel, não tabela | é o `users` com `subscriptions` ou `bookings`; aparece como `passengerId` |
-| Visitante | não tem registro | quem não tem sessão; tratado pelos guards e pela RLS |
-| Ponto de encontro | atributo | `FixedRoute.meetingPoint` (texto livre; nunca endereço de casa — PRD §7) |
-| Rateio sugerido | atributo | `FixedRoute.suggestedFareCents` em centavos; vazio = "a combinar" (RN16) |
-| Vaga | calculada, não tabela | vagas livres da viagem = `seats` − assinaturas ativas sem liberação naquela viagem − reservas avulsas |
-| Agenda | consulta, não tabela | viagens futuras em que a pessoa é motorista, assinante sem liberação ou dona de reserva avulsa |
-| Histórico | consulta, não tabela | viagens concluídas ou canceladas da pessoa, com as faltas dela |
-| Reputação | calculada, não tabela | nota média dos `ratings` recebidos (`rateeId`) e número de viagens concluídas; as faltas dos últimos 30 dias só aparecem para a própria pessoa (US14, RN17) |
+| Termo PRD (PT-BR)                              | Entidade/Tabela (EN)             | Atributos principais                                                                                                                                                                                 |
+| :--------------------------------------------- | :------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Usuário (passageiro, motorista, administrador) | `users` · `User`                 | id, email, fullName, phone, role (`member` \| `admin`), createdAt                                                                                                                                    |
+| Veículo                                        | `vehicles` · `Vehicle`           | id, ownerId, model, color, plate                                                                                                                                                                     |
+| Campus                                         | `campuses` · `Campus`            | id, name, city                                                                                                                                                                                       |
+| Rota fixa                                      | `fixed_routes` · `FixedRoute`    | id, driverId, campusId, direction (`to_campus` \| `from_campus`), neighborhood, meetingPoint, weekdays, departureTime, seats, suggestedFareCents, status (`active` \| `closed`), closedAt, createdAt |
+| Viagem                                         | `trips` · `Trip`                 | id, routeId, departsAt, status (`scheduled` \| `cancelled` \| `completed`), cancelReason, cancelledAt, cancelledLate                                                                                 |
+| Assinatura                                     | `subscriptions` · `Subscription` | id, routeId, passengerId, status (`active` \| `ended`), createdAt, endedAt                                                                                                                           |
+| Liberação                                      | `seat_releases` · `SeatRelease`  | id, tripId, subscriptionId, late, createdAt                                                                                                                                                          |
+| Reserva avulsa                                 | `bookings` · `Booking`           | id, tripId, passengerId, createdAt                                                                                                                                                                   |
+| Falta                                          | `absences` · `Absence`           | id, userId, tripId, kind (`late_release` \| `no_show`), createdAt                                                                                                                                    |
+| Avaliação                                      | `ratings` · `Rating`             | id, tripId, raterId, rateeId, score (1 a 5), comment, createdAt                                                                                                                                      |
+| Denúncia                                       | `reports` · `Report`             | id, tripId, reporterId, reportedId, reason, status (`open` \| `closed`), createdAt                                                                                                                   |
+| Suspensão                                      | `suspensions` · `Suspension`     | id, userId, cause (`absences` \| `moderation`), justification, startsAt, endsAt, createdBy                                                                                                           |
+| Aviso de mudança (US18)                        | `notifications` · `Notification` | id, userId, tripId, kind, message, readAt, createdAt                                                                                                                                                 |
+| Motorista                                      | papel, não tabela                | é o `users` que tem `vehicles`; aparece como `driverId` na rota                                                                                                                                      |
+| Passageiro                                     | papel, não tabela                | é o `users` com `subscriptions` ou `bookings`; aparece como `passengerId`                                                                                                                            |
+| Visitante                                      | não tem registro                 | quem não tem sessão; tratado pelos guards e pela RLS                                                                                                                                                 |
+| Ponto de encontro                              | atributo                         | `FixedRoute.meetingPoint` (texto livre; nunca endereço de casa — PRD §7)                                                                                                                             |
+| Rateio sugerido                                | atributo                         | `FixedRoute.suggestedFareCents` em centavos; vazio = "a combinar" (RN16)                                                                                                                             |
+| Vaga                                           | calculada, não tabela            | vagas livres da viagem = `seats` − assinaturas ativas sem liberação naquela viagem − reservas avulsas                                                                                                |
+| Agenda                                         | consulta, não tabela             | viagens futuras em que a pessoa é motorista, assinante sem liberação ou dona de reserva avulsa                                                                                                       |
+| Histórico                                      | consulta, não tabela             | viagens concluídas ou canceladas da pessoa, com as faltas dela                                                                                                                                       |
+| Reputação                                      | calculada, não tabela            | nota média dos `ratings` recebidos (`rateeId`) e número de viagens concluídas; as faltas dos últimos 30 dias só aparecem para a própria pessoa (US14, RN17)                                          |
 
 **Convenções do modelo**
 
@@ -571,7 +579,9 @@ classes (ID19), em `core/auth/` e ao lado da feature que os usa:
   (`/fixed_routes`).
 - **Identificadores:** `id` é string nas duas fases — o json-server da linha 1
   gera string, e o Supabase usa `uuid`. O `id` de `users` na E3 é o mesmo do
-  usuário do Supabase Auth.
+  usuário do Supabase Auth. A exceção é `campuses`: o `id` é texto, o mesmo
+  do `db.json` (`guarapuava`), para a carga inicial e a chave estrangeira
+  (`campus_id`) não precisarem de tradução.
 - **Conta pendente (US01, RN01):** desde a Atividade 14 a verificação do
   e-mail mora no Supabase Auth (`email_confirmed_at` do usuário de
   autenticação), fora das tabelas do app. Quem tenta entrar com a conta
@@ -636,14 +646,14 @@ erDiagram
         string plate
     }
     CAMPUSES {
-        uuid id PK
+        text id PK
         string name
         string city
     }
     FIXED_ROUTES {
         uuid id PK
         uuid driver_id FK
-        uuid campus_id FK
+        text campus_id FK
         string direction
         string neighborhood
         string meeting_point
@@ -734,9 +744,54 @@ erDiagram
 > na E3: uma avaliação por par e por viagem (`trip_id`, `rater_id`,
 > `ratee_id` únicos — RN14); uma liberação por assinatura e por viagem
 > (`trip_id`, `subscription_id` únicos); uma reserva avulsa por pessoa e por
-> viagem; `seats` de 1 a 4 e `weekdays` com 1 a 5 dias (RN03); `score` de 1 a
-> 5. O diagrama tem nomes em snake_case porque mostra as tabelas do Supabase;
+> viagem; `seats` de 1 a 4 e `weekdays` com 1 a 5 dias (RN03); `score` de 1 a 5. O diagrama tem nomes em snake_case porque mostra as tabelas do Supabase;
 > no código os mesmos campos aparecem em camelCase (§5.1).
+
+### 🛡️ 5.2.1. O dono de cada tabela e as regras por linha (RLS)
+
+> O guard decide o que a tela mostra; a regra por linha decide o que o banco
+> entrega. Tudo o que roda no navegador pode ser mudado por quem usa o app, e a
+> chave publicável é pública. Por isso quem protege os dados é o banco: cada
+> tabela nasce com a RLS ligada e com uma política para cada operação que o
+> app faz.
+
+Das tabelas do diagrama, duas existem no Supabase hoje: `campuses` e
+`fixed_routes`. As outras nascem com as histórias delas, cada uma já com as
+regras ligadas. O SQL das tabelas e das políticas mora em
+`supabase/schema.sql`. O banco não lê esse arquivo: ele é a cópia versionada do
+que foi rodado no SQL Editor do painel.
+
+| Tabela         | Coluna do dono                                     | Quem lê                           | Quem cria                                  | Quem altera      | Quem apaga       |
+| :------------- | :------------------------------------------------- | :-------------------------------- | :----------------------------------------- | :--------------- | :--------------- |
+| `campuses`     | não tem: é tabela de referência                    | qualquer pessoa, com ou sem conta | ninguém pela API                           | ninguém pela API | ninguém pela API |
+| `fixed_routes` | `driver_id`, a conta do motorista no Supabase Auth | só o dono                         | quem entrou, e só em nome da própria conta | só o dono        | só o dono        |
+
+As regras, em português, com o nome da política de cada uma:
+
+1. **Qualquer pessoa lê os câmpus, mesmo sem entrar** (`campuses_select_all`).
+   É a lista que o formulário mostra, e não tem dado de ninguém. Não existe
+   política de escrita: pelo app, ninguém cria, altera nem apaga câmpus.
+2. **Só o motorista lê as próprias rotas** (`fixed_routes_select_own`). A linha
+   traz o ponto de encontro, que o PRD só mostra ao motorista e a quem tem vaga
+   (RN17). Enquanto a busca (US05) e a assinatura (US07) não existem, ninguém
+   mais precisa ler. Quando elas chegarem, a regra de leitura muda na spec
+   delas.
+3. **Quem entrou publica rota só em nome da própria conta**
+   (`fixed_routes_insert_own`). O banco preenche o `driver_id` com a conta de
+   quem publicou e recusa a linha que traz o `driver_id` de outra pessoa.
+4. **Só o motorista altera a própria rota, e ela continua sendo dele**
+   (`fixed_routes_update_own`). Vale para editar e para encerrar. Não dá para
+   passar a rota para outra conta.
+5. **Só o motorista apaga a própria rota** (`fixed_routes_delete_own`).
+6. **Quem não entrou não lê, não cria, não altera e não apaga rota nenhuma.**
+   Nenhuma política de `fixed_routes` vale para o visitante.
+
+**Como a regra aparece para o app.** A regra filtra as linhas sem avisar: ler,
+alterar ou apagar a rota de outra conta devolve lista vazia (`200 []`), e nada
+muda no banco. Para quem não é o dono, a rota não existe, e o app mostra "não
+achamos". Criar em nome de outra conta é diferente: o banco recusa (`403`,
+código `42501`). Os testes de unidade não enxergam essas regras; a prova é
+feita com duas contas, pedindo direto à API, e fica registrada no PR.
 
 ### 🔒 5.3. Segredos e ambientes
 
@@ -749,17 +804,17 @@ erDiagram
 > **secret key** (`sb_secret_…`) e a senha do banco **nunca** entram no
 > repositório nem no app.
 
-| Fase | App roda em | Dados | `environment` |
-| :--- | :--- | :--- | :--- |
-| **Local (E2/MVP)** | `npm start` (`ng serve`) em `http://localhost:4200` | json-server: `npm run api`, `db.json` na raiz, `http://localhost:3000` | `apiUrl: 'http://localhost:3000'` |
-| **Local (Atividade 14)** | `npm start` | contas e sessão no Supabase Auth; o resto ainda no json-server | `apiUrl: 'http://localhost:3000'`, `supabaseUrl`, `supabasePublishableKey` |
-| **Local (E3, a partir da Atividade 15)** | `npm start` | Supabase, o mesmo projeto da produção (ver abaixo) | `apiUrl` = URL do projeto + `/rest/v1`, `supabaseUrl`, `supabasePublishableKey` |
-| **Produção (E3)** | Vercel, publicado a partir da `main` | Supabase, projeto `rota-fixa-utfpr` | os mesmos campos, em `environment.ts` |
+| Fase                                     | App roda em                                         | Dados                                                                  | `environment`                                                                   |
+| :--------------------------------------- | :-------------------------------------------------- | :--------------------------------------------------------------------- | :------------------------------------------------------------------------------ |
+| **Local (E2/MVP)**                       | `npm start` (`ng serve`) em `http://localhost:4200` | json-server: `npm run api`, `db.json` na raiz, `http://localhost:3000` | `apiUrl: 'http://localhost:3000'`                                               |
+| **Local (Atividade 14)**                 | `npm start`                                         | contas e sessão no Supabase Auth; o resto ainda no json-server         | `apiUrl: 'http://localhost:3000'`, `supabaseUrl`, `supabasePublishableKey`      |
+| **Local (E3, a partir da Atividade 15)** | `npm start`                                         | Supabase, o mesmo projeto da produção (ver abaixo)                     | `apiUrl` = URL do projeto + `/rest/v1`, `supabaseUrl`, `supabasePublishableKey` |
+| **Produção (E3)**                        | Vercel, publicado a partir da `main`                | Supabase, projeto `rota-fixa-utfpr`                                    | os mesmos campos, em `environment.ts`                                           |
 
 **O projeto no Supabase** (criado na Atividade 14):
 
 - Um projeto só para a equipe: `rota-fixa-utfpr`, na organização `Rota Fixa
-  UTFPR`, plano gratuito, região **South America (São Paulo)**, a mais perto
+UTFPR`, plano gratuito, região **South America (São Paulo)**, a mais perto
   de quem usa. Todos os integrantes são membros da organização e abrem o
   projeto no painel com a conta de cada um.
 - **Authentication → URL Configuration:** Site URL `http://localhost:4200`, o
@@ -799,30 +854,32 @@ erDiagram
 > implementada** — a spec é que define rota e contrato. Aqui fica só o mapa de
 > quem já existe.
 
-| Domínio | Rota | Guard | Dados (service) | US |
-| :------ | :--- | :---- | :-------------- | :-- |
-| `auth` | `/entrar` e `/criar-conta` | `guestGuard` | `AuthService` → Supabase Auth (pelo SDK; nada vai para a coleção `users` do `db.json`) | US01, US02 |
-| `driver` | `/minhas-rotas` e `/minhas-rotas/nova` | `authGuard` | `FixedRoutesService` (`/fixed_routes`), `CampusesService` (`/campuses`), `PostalCodeService` (ViaCEP), `AuthService` (a pessoa da sessão) | US04 |
-| `search` | `/rotas/:routeId` | — (o motorista chega pelo envio do formulário ou por "Minhas rotas") | `FixedRoutesService`, `CampusesService` | US04 |
+| Domínio  | Rota                                   | Guard                                                                | Dados (service)                                                                                                                           | US         |
+| :------- | :------------------------------------- | :------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------- | :--------- |
+| `auth`   | `/entrar` e `/criar-conta`             | `guestGuard`                                                         | `AuthService` → Supabase Auth (pelo SDK; nada vai para a coleção `users` do `db.json`)                                                    | US01, US02 |
+| `driver` | `/minhas-rotas` e `/minhas-rotas/nova` | `authGuard`                                                          | `FixedRoutesService` (`/fixed_routes`), `CampusesService` (`/campuses`), `PostalCodeService` (ViaCEP), `AuthService` (a pessoa da sessão) | US04       |
+| `search` | `/rotas/:routeId`                      | — (o motorista chega pelo envio do formulário ou por "Minhas rotas") | `FixedRoutesService`, `CampusesService`                                                                                                   | US04       |
 
 ---
 
 ## 📅 7. Histórico
 
-| Data | Versão | O que mudou |
-| :--- | :----- | :---------- |
-| 01/10/2026 | 1.0.0 | Versão inicial (Atividade 06): stack Angular 22+, json-server → Supabase, camada de dados, estrutura core/shared/features, rotas, glossário técnico, diagrama ER e segredos |
-| 07/10/2026 | 1.0.1 | Revisão cruzada da Entrega 1: o diagrama ER deixa de ser copiado no README e passa a morar só na §5.2 |
-| 03/11/2026 | 1.1.0 | Atividade 07: tokens com nomes em inglês e tema do DaisyUI (§2.2); decisões do setup ratificadas (§2.3) |
-| 18/11/2026 | 1.1.1 | US01 (#1): primeira linha do mapa de domínios e rotas (§6) |
-| 22/11/2026 | 1.1.2 | US01 (#1): a §2.1 passa a dizer quando cada interceptor nasce — o `authInterceptor` com o Supabase (E3) e o `errorInterceptor` com a primeira história que traduza 401 ou falta de rede no app inteiro |
-| 22/11/2026 | 1.1.3 | US01 (#1), com o conteúdo da #21: a casca passa a ser uma só, o `AppShell` — a casca pública e a `bottom-nav` saem, e a navegação abaixo de `lg` é a gaveta do ☰ (§4); `app-shell` e `footer` entram em `core/layout/` (§3); a troca da E3 também registra o `authInterceptor` no `app.config.ts` (§2) |
-| 26/11/2026 | 1.2.0 | US04 (#4): id à mão no `db.json` não é só de dígitos (§2); a falha de API de terceiros é traduzida por quem chama, e os interceptors só agem no `environment.apiUrl` (§2.1); sufixos `.service.ts` e `.pipe.ts` (§2.3); `weekday-picker`, `segmented-control` e `route-card` no mapa, sem `direction-toggle` e `seat-stepper` (§3); nome do parâmetro da URL no `input()` (§4); o endereço fixo do ViaCEP mora no Service (§5.3); duas linhas da US04 no mapa (§6) |
-| 26/11/2026 | 1.2.1 | US04 (#4), pendências da auditoria final: a caixa que não conhece domínio nenhum também sobe para `shared/ui/`, como o `weekday-picker` e o `segmented-control`, desde o primeiro uso, e o `trip-list` ainda não nasceu (§3); a tela da rota não tem resolver, que fica para as telas que precisam do dado para abrir (§4); na E2 as viagens são calculadas na tela da rota, e a gravação em `trips` nasce com a assinatura, com o nome `FixedRoutesService` corrigido (§5.1); o `AuthService` na linha `driver` do mapa (§6) |
-| 29/11/2026 | 1.3.0 | Atividade 14 (`chore/supabase-auth`): o Supabase Auth entra antes dos dados, uma troca de cada vez (§2); `@supabase/supabase-js` na Stack, só para o Auth (§2); a sessão, o cliente por `InjectionToken`, o erro pelo `error.code`, o domínio da UTFPR no formulário e o Confirm email desligado no desenvolvimento (§2.1); o `authInterceptor` nasce com o Auth, levando o token ao `apiUrl` (§2.1); o projeto no Supabase e a fase da Atividade 14 na tabela de ambientes (§5.3); a conta pendente pelo `email_not_confirmed` do Supabase Auth, sem o `emailVerified` do `db.json` (§5.1) |
-| 01/12/2026 | 1.4.0 | US02 (#2): o SDK do Supabase na abertura e o aviso do pacote inicial em 700 kB; o cliente falso do Supabase como padrão de todos os testes (§2); a caixa `resend-verification` em `features/auth/` (§3); a raiz e o `guestGuard` levam a `/minhas-rotas` até a agenda existir, pelo `SIGNED_IN_HOME` (§4); os guards chegaram, e a conta vai para o Supabase Auth, não mais para `/users` (§6) |
-| 03/12/2026 | 1.4.1 | US02 (#2), Tarefas 8 e 9: as duas regras do `authInterceptor`, a barra depois do `apiUrl` e a espera pela sessão guardada; o `errorInterceptor` só encerra a sessão no 401, sem navegar (§2.1); a casca escolhe o menu pela sessão e leva a `/entrar` quem perde a sessão numa tela que pede conta, reconhecida pelo `authGuard` no `canActivate` (§4) |
-| 03/12/2026 | 1.4.2 | US02 (#2), Tarefa 10, pendências da auditoria final: o `app.config.ts` registra o `authInterceptor` desde a Atividade 14, e o pacote inicial tem 609 kB (§2); o SDK do Supabase é importado só em `core/auth/`, e o `AuthService` é a única classe que o chama (§2.1); os dois guards esperam a sessão guardada ser lida (`whenReady()`) antes de decidir (§4) |
+| Data       | Versão | O que mudou                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| :--------- | :----- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 01/10/2026 | 1.0.0  | Versão inicial (Atividade 06): stack Angular 22+, json-server → Supabase, camada de dados, estrutura core/shared/features, rotas, glossário técnico, diagrama ER e segredos                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| 07/10/2026 | 1.0.1  | Revisão cruzada da Entrega 1: o diagrama ER deixa de ser copiado no README e passa a morar só na §5.2                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| 03/11/2026 | 1.1.0  | Atividade 07: tokens com nomes em inglês e tema do DaisyUI (§2.2); decisões do setup ratificadas (§2.3)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| 18/11/2026 | 1.1.1  | US01 (#1): primeira linha do mapa de domínios e rotas (§6)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| 22/11/2026 | 1.1.2  | US01 (#1): a §2.1 passa a dizer quando cada interceptor nasce — o `authInterceptor` com o Supabase (E3) e o `errorInterceptor` com a primeira história que traduza 401 ou falta de rede no app inteiro                                                                                                                                                                                                                                                                                                                                                                                      |
+| 22/11/2026 | 1.1.3  | US01 (#1), com o conteúdo da #21: a casca passa a ser uma só, o `AppShell` — a casca pública e a `bottom-nav` saem, e a navegação abaixo de `lg` é a gaveta do ☰ (§4); `app-shell` e `footer` entram em `core/layout/` (§3); a troca da E3 também registra o `authInterceptor` no `app.config.ts` (§2)                                                                                                                                                                                                                                                                                     |
+| 26/11/2026 | 1.2.0  | US04 (#4): id à mão no `db.json` não é só de dígitos (§2); a falha de API de terceiros é traduzida por quem chama, e os interceptors só agem no `environment.apiUrl` (§2.1); sufixos `.service.ts` e `.pipe.ts` (§2.3); `weekday-picker`, `segmented-control` e `route-card` no mapa, sem `direction-toggle` e `seat-stepper` (§3); nome do parâmetro da URL no `input()` (§4); o endereço fixo do ViaCEP mora no Service (§5.3); duas linhas da US04 no mapa (§6)                                                                                                                          |
+| 26/11/2026 | 1.2.1  | US04 (#4), pendências da auditoria final: a caixa que não conhece domínio nenhum também sobe para `shared/ui/`, como o `weekday-picker` e o `segmented-control`, desde o primeiro uso, e o `trip-list` ainda não nasceu (§3); a tela da rota não tem resolver, que fica para as telas que precisam do dado para abrir (§4); na E2 as viagens são calculadas na tela da rota, e a gravação em `trips` nasce com a assinatura, com o nome `FixedRoutesService` corrigido (§5.1); o `AuthService` na linha `driver` do mapa (§6)                                                               |
+| 29/11/2026 | 1.3.0  | Atividade 14 (`chore/supabase-auth`): o Supabase Auth entra antes dos dados, uma troca de cada vez (§2); `@supabase/supabase-js` na Stack, só para o Auth (§2); a sessão, o cliente por `InjectionToken`, o erro pelo `error.code`, o domínio da UTFPR no formulário e o Confirm email desligado no desenvolvimento (§2.1); o `authInterceptor` nasce com o Auth, levando o token ao `apiUrl` (§2.1); o projeto no Supabase e a fase da Atividade 14 na tabela de ambientes (§5.3); a conta pendente pelo `email_not_confirmed` do Supabase Auth, sem o `emailVerified` do `db.json` (§5.1) |
+| 01/12/2026 | 1.4.0  | US02 (#2): o SDK do Supabase na abertura e o aviso do pacote inicial em 700 kB; o cliente falso do Supabase como padrão de todos os testes (§2); a caixa `resend-verification` em `features/auth/` (§3); a raiz e o `guestGuard` levam a `/minhas-rotas` até a agenda existir, pelo `SIGNED_IN_HOME` (§4); os guards chegaram, e a conta vai para o Supabase Auth, não mais para `/users` (§6)                                                                                                                                                                                              |
+| 03/12/2026 | 1.4.1  | US02 (#2), Tarefas 8 e 9: as duas regras do `authInterceptor`, a barra depois do `apiUrl` e a espera pela sessão guardada; o `errorInterceptor` só encerra a sessão no 401, sem navegar (§2.1); a casca escolhe o menu pela sessão e leva a `/entrar` quem perde a sessão numa tela que pede conta, reconhecida pelo `authGuard` no `canActivate` (§4)                                                                                                                                                                                                                                      |
+| 03/12/2026 | 1.4.2  | US02 (#2), Tarefa 10, pendências da auditoria final: o `app.config.ts` registra o `authInterceptor` desde a Atividade 14, e o pacote inicial tem 609 kB (§2); o SDK do Supabase é importado só em `core/auth/`, e o `AuthService` é a única classe que o chama (§2.1); os dois guards esperam a sessão guardada ser lida (`whenReady()`) antes de decidir (§4)                                                                                                                                                                                                                              |
+| 04/12/2026 | 1.5.0  | Atividade 15, US11 (#8), Tarefa 1, antes do código: o `authInterceptor` põe o `apikey` em toda requisição ao `apiUrl`, com ou sem sessão, e o `errorInterceptor` avisa a causa numa faixa da casca e encerra a sessão no 401, sem substituir o `failed` dos Services (§2.1); o resolver e o `**` abrem a página não encontrada, e não mais a lista nem `/rotas` (§4); o `id` de `campuses` é texto, o mesmo do `db.json` (§5.1 e §5.2)                                                                                                                                                      |
+| 05/12/2026 | 1.5.1  | Atividade 15 (`chore/20-dados-no-supabase`, #20): a troca dos dados para o Supabase vira tarefa técnica, num PR de manutenção, antes da história (US11, #8); quem é o dono de cada tabela e as regras por linha, em português, com o nome de cada política (§5.2.1)                                                                                                                                                                                                                                                                                                                         |
 
 ---
 
