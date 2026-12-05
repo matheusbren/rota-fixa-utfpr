@@ -11,6 +11,8 @@ export function normalizeEmail(email: string): string {
 
 // CA4: só aceita e-mail da UTFPR. Campo vazio também é recusado, porque não termina em domínio
 // nenhum.
+// TODO #20: o domínio da UTFPR só é conferido aqui, no formulário. Falta a mesma trava no servidor,
+// para quem chamar a API do Supabase Auth sem passar pelo app (architecture.md §2.1).
 export const institutionalEmail: ValidatorFn = (
   control: AbstractControl<string>,
 ): ValidationErrors | null => {

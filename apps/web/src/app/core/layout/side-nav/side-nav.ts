@@ -15,4 +15,8 @@ export interface NavLink {
 export class SideNav {
   readonly links = input.required<NavLink[]>();
   readonly linkSelect = output<void>();
+  // O "Sair" do menu de quem entrou (US02, CA1). O side-nav não sabe da sessão: a casca diz se ele
+  // aparece e decide o que o toque faz (CA8).
+  readonly showSignOut = input(false);
+  readonly signOut = output<void>();
 }

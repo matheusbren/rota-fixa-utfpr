@@ -3,4 +3,5 @@
 | Issue | Spec                 | Estado       | Observação                                           |
 | ----- | -------------------- | ------------ | ---------------------------------------------------- |
 | #1    | 1-criar-conta        | implementada | 11 tarefas; na `develop` pelo PR #22                 |
-| #4    | 4-publicar-rota-fixa | implementada | 11 tarefas; vai para a `develop` pelo PR da história |
+| #4    | 4-publicar-rota-fixa | implementada | 11 tarefas; na `develop` pelo PR #24                 |
+| #2    | 2-entrar-e-sair      | implementada | 10 tarefas; vai para a `develop` pelo PR da história |

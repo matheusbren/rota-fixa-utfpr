@@ -200,12 +200,14 @@ export class RouteForm {
   protected submit(): void {
     const { campusId, direction, neighborhood, meetingPoint, weekdays, departureTime, seats } =
       this.form.getRawValue();
+    const driverId = this.auth.currentUserId();
     // O botão só liga com o formulário válido, e a regra das vagas já recusou o campo vazio (CA7).
-    if (seats === null) {
+    // Sem ninguém na sessão, a rota não é gravada sem dono.
+    if (seats === null || driverId === null) {
       return;
     }
     this.submission.set({
-      driverId: this.auth.currentUserId(),
+      driverId,
       campusId,
       direction,
       neighborhood,

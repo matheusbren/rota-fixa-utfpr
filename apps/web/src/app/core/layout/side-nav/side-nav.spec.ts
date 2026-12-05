@@ -1,5 +1,5 @@
 import { Component } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Routes } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { NavLink, SideNav } from './side-nav';
@@ -59,5 +59,55 @@ describe('SideNav', () => {
 
     expect(active.current).toEqual(['Minhas rotas']);
     expect(active.highlighted).toEqual(['Minhas rotas']);
+  });
+
+  // US02, CA1 e CA8: o menu de quem entrou termina no botão "Sair". O side-nav não sabe da sessão:
+  // quem diz se o "Sair" aparece, e o que o toque faz, é a casca (app-shell.ts).
+  describe('o "Sair"', () => {
+    async function render(showSignOut?: boolean): Promise<ComponentFixture<SideNav>> {
+      const fixture = TestBed.createComponent(SideNav);
+      fixture.componentRef.setInput('links', new SideNavHost().links);
+      if (showSignOut !== undefined) {
+        fixture.componentRef.setInput('showSignOut', showSignOut);
+      }
+      await fixture.whenStable();
+      return fixture;
+    }
+
+    // Os itens do menu, links e botões, na ordem em que a pessoa os lê.
+    function menuItems(fixture: ComponentFixture<SideNav>): string[] {
+      return Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('nav a, nav button'),
+      ).map((item) => item.textContent?.trim() ?? '');
+    }
+
+    function signOutButton(fixture: ComponentFixture<SideNav>): HTMLButtonElement | undefined {
+      return Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('nav button'),
+      ).find((button) => button.textContent?.trim() === 'Sair');
+    }
+
+    it.each([
+      ['a casca não diz nada', undefined],
+      ['a casca não o pede', false],
+    ])('não aparece quando %s', async (_, showSignOut) => {
+      const fixture = await render(showSignOut);
+
+      expect(menuItems(fixture)).toEqual(['Minhas rotas', 'Publicar uma rota fixa']);
+    });
+
+    it('aparece depois dos links, como botão, e avisa a casca do toque', async () => {
+      const fixture = await render(true);
+      const signOut = vi.fn();
+      fixture.componentInstance.signOut.subscribe(signOut);
+
+      expect(menuItems(fixture)).toEqual(['Minhas rotas', 'Publicar uma rota fixa', 'Sair']);
+
+      const button = signOutButton(fixture);
+      expect(button, 'botão "Sair"').toBeDefined();
+      button?.click();
+
+      expect(signOut).toHaveBeenCalledOnce();
+    });
   });
 });

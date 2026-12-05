@@ -1,8 +1,8 @@
 # 🛠️ Architecture / SSD
 
 **Projeto:** Rota Fixa UTFPR
-**Versão:** 1.3.0
-**Última atualização:** 29/11/2026
+**Versão:** 1.4.2
+**Última atualização:** 03/12/2026
 
 > 🤖 **O `prd.md` responde _o quê_ o produto faz. Este responde _onde as coisas
 > moram e como se chamam_.** Detalhe de tela — rota, componente, contrato —
@@ -57,7 +57,7 @@
   seletor de componente com prefixo `app-`, igual às caixas do Mapa de
   Componentes no Figma.
 - **Framework CSS:** Tailwind CSS 4 + DaisyUI 5, com o tema próprio `rota-fixa` (ID5). Tokens completos em [design-tokens.md](design-tokens.md); o resumo para o Tailwind está na §2.2.
-- **Dados (em duas fases):** **json-server** no MVP (E2) → **Supabase** na E3, com autenticação (JWT) e CRUD reais (IDs 21–22). A troca atinge os Services e o `app.config.ts`, que na E3 passa a registrar o `authInterceptor`; tela nenhuma muda (§2.1). **Uma troca de cada vez:** a conta e a sessão vão para o Supabase Auth primeiro (Atividade 14), enquanto os dados continuam no json-server; as coleções vão para as tabelas do Supabase depois (Atividade 15).
+- **Dados (em duas fases):** **json-server** no MVP (E2) → **Supabase** na E3, com autenticação (JWT) e CRUD reais (IDs 21–22). A troca atinge os Services e o `app.config.ts`, que registra o `authInterceptor` desde a Atividade 14; tela nenhuma muda (§2.1). **Uma troca de cada vez:** a conta e a sessão vão para o Supabase Auth primeiro (Atividade 14), enquanto os dados continuam no json-server; as coleções vão para as tabelas do Supabase depois (Atividade 15).
   - **E2 — json-server (linha 1, ainda beta):** `db.json` na **raiz** do
     repositório, servido por `npm run api` em `http://localhost:3000`. Uma
     coleção por entidade do §5.1, com os nomes e campos de lá. Na linha 1 o
@@ -76,12 +76,15 @@
     **`@supabase/supabase-js`** (linha 2; a 2.119 quando entrou) **apenas para
     o Auth** (cadastro, entrada, saída, renovação da sessão). O CRUD continua
     por `HttpClient`: no json-server até a Atividade 15 e, depois, contra a
-    API REST do Supabase.
+    API REST do Supabase. O SDK vai no pacote de abertura do app, porque os
+    guards leem a sessão antes da primeira tela: o aviso de tamanho do pacote
+    inicial no `angular.json` subiu de 500 kB para 700 kB por isso (o pacote
+    ficou com 609 kB), e o erro continua em 1 MB (US02).
 - **PWA:** `manifest.webmanifest` — ícones, cores de tema, splash, standalone, offline (ID3). Vem do pacote oficial `@angular/pwa` (`ng add`), que também instala o `@angular/service-worker`; os valores do manifest estão no `design-tokens.md` (Identidade PWA). A agenda sem conexão (US17) é um `dataGroup` do service worker com estratégia `freshness` para as leituras da agenda — nenhuma biblioteca de cache além dessa.
 - **Formulários:** Reactive Forms (ID24). Os Signal Forms da linha 22 ainda são novos e a documentação recomenda Reactive Forms quando se quer estabilidade; a ficha cobra Reactive Forms pelo nome.
 - **Datas, horas e dinheiro:** `DatePipe`, `CurrencyPipe` e o locale `pt-BR` do próprio Angular (`registerLocaleData` + `LOCALE_ID`). Nenhuma biblioteca de datas.
 - **Fontes e ícones:** Overpass e Material Symbols Rounded pelo Google Fonts, sem pacote npm.
-- **Testes e lint:** **Vitest**, o padrão do gerador do Angular (o Karma dos tutoriais antigos não entra), com os testes em `*.spec.ts` ao lado do arquivo testado (ID33). Da raiz: `npm test` roda a suíte e `npm run lint` roda o lint. O linter não vem no `ng new`: o setup instala o oficial (`ng add angular-eslint`), mais Prettier e `eslint-config-prettier` na raiz.
+- **Testes e lint:** **Vitest**, o padrão do gerador do Angular (o Karma dos tutoriais antigos não entra), com os testes em `*.spec.ts` ao lado do arquivo testado (ID33). Da raiz: `npm test` roda a suíte e `npm run lint` roda o lint. O linter não vem no `ng new`: o setup instala o oficial (`ng add angular-eslint`), mais Prettier e `eslint-config-prettier` na raiz. Nenhum teste fala com o Supabase de verdade: o cliente falso (`core/auth/testing/fake-supabase.ts`) é o padrão de todos os testes, pelo `providersFile` do `angular.json` (`apps/web/src/test-providers.ts`), e o teste que precisa de uma sessão escolhe a sua com `provideFakeSupabase({ session })` (US02).
 - **Deploy:** Vercel, a partir da `main` (E3).
 - **Fora da stack, de propósito:** biblioteca de estado (NgRx e afins — signals nos Services bastam para o tamanho do app), biblioteca de componentes além do DaisyUI, biblioteca de mapa (o ponto de encontro é texto, PRD §6) e qualquer SDK de pagamento (RN16).
 
@@ -119,8 +122,10 @@
     as contas, confere as senhas e emite o token (JWT) de quem entrou. O
     cadastro (US01) e a entrada e a saída (US02) passam pelo SDK; quem guarda a
     sessão no navegador e a renova antes de vencer é o próprio
-    `@supabase/supabase-js`. O `AuthService` (`core/auth/`) é a **única classe
-    do app que importa o SDK**: ele recebe o cliente por um `InjectionToken`
+    `@supabase/supabase-js`. O SDK é **importado só em `core/auth/`**: o
+    `AuthService` é a única classe que o chama, o `supabase.ts` cria o
+    cliente e o `testing/fake-supabase.ts` usa os tipos dele. O
+    `AuthService` recebe o cliente por um `InjectionToken`
     (`SUPABASE`), para os testes trocarem o cliente por um falso e **nunca
     chamarem o Supabase de verdade**. Expõe a sessão como signals somente
     leitura (a pessoa da sessão, o `accessToken` e se a sessão já foi lida do
@@ -148,20 +153,32 @@
     json-server, que ignora o cabeçalho, o token já viaja: a troca da
     Atividade 15 só acrescenta o `apikey` (a chave publicável) e muda o
     `apiUrl`. Na E2 não existia: não teria nada a acrescentar, e criá-lo vazio
-    seria uma indireção sem ganho.
+    seria uma indireção sem ganho. Duas regras dele:
+    - **O endereço é o `apiUrl` seguido de `/`**, como os Services o montam
+      (`${environment.apiUrl}/fixed_routes`). Sem a barra, um endereço de
+      outro servidor que só começa com as mesmas letras
+      (`http://localhost:30001`) receberia o token da pessoa.
+    - **A requisição ao `apiUrl` espera a sessão guardada no navegador ser
+      lida** (`whenReady()`, a mesma espera dos guards, §4): logo que o app
+      abre, ela sairia sem o token de quem já tinha entrado. O token é lido na
+      hora de cada requisição, então vai o renovado e, depois de "Sair",
+      nenhum.
   - `errorInterceptor`: nasce com a primeira história que precise traduzir
     401 ou falta de rede no app inteiro. A partir daí é o único lugar que
     traduz erro HTTP em mensagem de gente (sem código técnico na tela — PRD
-    §7). 401 encerra a sessão e leva para `/entrar`; falta de rede vira "Sem
-    conexão"; o resto vira uma mensagem genérica em português. A tela recebe
-    a mensagem pronta. Até ele nascer, o Service converte a falha no
-    resultado que a tela espera, como o `AuthService` faz no cadastro (US01).
+    §7). 401 encerra a sessão, e só isso: quem leva a pessoa para `/entrar` é
+    a casca, que reage ao fim da sessão (§4), e uma segunda navegação daqui
+    disputaria com a dela. Falta de rede vira "Sem conexão"; o resto vira uma
+    mensagem genérica em português. A tela recebe a mensagem pronta. Ele
+    confere o endereço pela mesma regra da barra do `authInterceptor`. Até
+    ele nascer, o Service converte a falha no resultado que a tela espera,
+    como o `AuthService` faz no cadastro (US01).
   - **API pública de terceiros** (o ViaCEP da US04): a falha dela não é erro
     da tela inteira, é de um campo só. Por isso o Service devolve o erro, e
     quem chama o traduz em aviso no próprio campo, sem travar o resto do
-    formulário. Os dois interceptors, quando nascerem, conferem o endereço e
-    só agem nas requisições que começam por `environment.apiUrl`: a chamada ao
-    ViaCEP passa por eles sem cabeçalho e sem tradução.
+    formulário. Os dois interceptors conferem o endereço e só agem nas
+    requisições ao servidor de dados (o `environment.apiUrl` seguido de `/`):
+    a chamada ao ViaCEP passa por eles sem cabeçalho e sem tradução.
 - **Assíncrono ↔ reativo:** Service devolve `Observable` (é o que o
   `HttpClient` entrega); a página converte para signal com `toSignal()` na
   leitura e usa `toObservable()` quando um signal precisa disparar uma busca
@@ -390,7 +407,7 @@ são os do mapa.
 | :-------- | :-------------------- | :------ |
 | `core/layout/` | `app-shell` (o seletor já é `app-shell`), `top-bar`, `side-nav`, `footer`, `offline-page` | Moldura do app: uma instância, presente em quase toda tela |
 | `shared/ui/` | `route-plate`, `weekday-strip`, `weekday-picker`, `segmented-control`, `seat-meter`, `status-tag`, `trip-list`, `form-field`, `banner`, `offline-banner` | Aparecem em dois ou mais domínios (ex.: `route-plate` na busca, no detalhe e em minhas rotas) ou não conhecem domínio nenhum (ex.: `segmented-control`, que recebe as opções e devolve a escolhida) |
-| `features/auth/` | `sign-in`, `sign-up`, `brand-hero` | Só existem antes de entrar |
+| `features/auth/` | `sign-in`, `sign-up`, `resend-verification`, `brand-hero` | Só existem antes de entrar (a caixa de reenvio do e-mail de verificação está só na tela de entrar, US02) |
 | `features/agenda/` | `agenda`, `week-board`, `trip-card`, `release-seat-dialog` | Só na agenda (o `week-board` é a agenda no desktop largo) |
 | `features/search/` | `route-search`, `search-filters`, `route-list`, `route-detail`, `driver-card`, `contact-card`, `subscribe-panel` | Encontrar uma rota e decidir assinar |
 | `features/driver/` | `route-form`, `my-routes`, `route-card`, `trip-row`, `cancel-trip-dialog`, `trip-boarding`, `trip-summary`, `passenger-list`, `passenger-row` | Tudo o que só o motorista vê |
@@ -441,14 +458,18 @@ na US04).
   `<router-outlet />` das rotas filhas) e o `footer` embaixo.
 - **Navegação** (opção B: links na lateral, barra superior só com contexto) —
   abaixo de `lg`, o ☰ do `top-bar` abre a gaveta com o `side-nav`; a partir de
-  `lg`, o mesmo `side-nav` fica fixo na lateral esquerda e o ☰ some.
+  `lg`, o mesmo `side-nav` fica fixo na lateral esquerda e o ☰ some. Quem
+  escolhe os links é a casca, pela sessão: "Entrar" e "Criar conta" para quem
+  não entrou; as telas de quem entrou e o "Sair" para quem entrou (US02). O
+  `side-nav` continua sem Service: recebe os links e o `showSignOut` por
+  `input()` e avisa o toque no "Sair" por `output()`.
 
 **Mapa inicial** — as telas do protótipo viram rotas. Toda rota de feature é
 carregada só quando a pessoa entra nela (`loadChildren` / `loadComponent`).
 
 | URL | Tela (`app-…`) | Feature | Acesso | Resolver |
 | :-- | :------------- | :------ | :----- | :------- |
-| `/` | — | — | redireciona para `/agenda` | — |
+| `/` | — | — | redireciona para `/minhas-rotas` até a agenda existir (US08); depois, para `/agenda` | — |
 | `/entrar` | `sign-in` | `auth` | `guestGuard` | — |
 | `/criar-conta` | `sign-up` | `auth` | `guestGuard` | — |
 | `/agenda` | `agenda` | `agenda` | `authGuard` | — |
@@ -469,7 +490,24 @@ classes (ID19), em `core/auth/` e ao lado da feature que os usa:
 
 - `authGuard`: sem sessão, leva para `/entrar?voltar=<url pedida>` e, depois
   de entrar, devolve a pessoa à tela pedida (US02).
-- `guestGuard`: com sessão, `/entrar` e `/criar-conta` levam para `/agenda`.
+- `guestGuard`: com sessão, `/entrar` e `/criar-conta` levam para a tela de
+  quem entrou, a mesma da raiz: `/minhas-rotas` até a agenda existir (US08).
+  O endereço mora num lugar só, o `SIGNED_IN_HOME`
+  (`core/auth/signed-in-home.ts`), que a raiz, o `guestGuard` e a tela de
+  entrar usam.
+- **Os dois esperam a sessão guardada no navegador ser lida** (`whenReady()`)
+  antes de decidir: logo que o app abre, ela ainda não foi lida, e o
+  `authGuard` levaria para `/entrar` quem já tinha entrado (US02, CA7). É a
+  mesma espera do `authInterceptor` (§2.1).
+- **Sessão que acaba com a tela aberta:** o guard só roda na entrada da
+  tela, então quem reage é a casca (`AppShell`). Pelo "Sair", a pessoa vai
+  para `/entrar`, sem caminho de volta. Por outro motivo (saiu em outra aba,
+  ou o Supabase recusou a renovação), quem está numa tela que pede conta vai
+  para `/entrar?voltar=<url>`, e quem está numa tela pública fica nela. A
+  casca reconhece a tela que pede conta pelo `authGuard` no **`canActivate`**
+  dela ou de uma rota mãe (em "Minhas rotas", na rota mãe): a tela nova que
+  pedir conta (`/agenda`, `/perfil`) põe o `authGuard` ali, e não em
+  `canMatch` nem em `canActivateChild`, que a casca não enxerga.
 - `adminGuard`: só o papel administrador passa (US19).
 - "Dono da rota" e "motorista da viagem" são guards da feature `driver`.
   **Guard é conforto de navegação, não segurança:** a regra de verdade é a
@@ -763,8 +801,8 @@ erDiagram
 
 | Domínio | Rota | Guard | Dados (service) | US |
 | :------ | :--- | :---- | :-------------- | :-- |
-| `auth` | `/criar-conta` | — (o `guestGuard` chega com a US02) | `AuthService` → `UsersService` (`/users`) | US01 |
-| `driver` | `/minhas-rotas` e `/minhas-rotas/nova` | — (o `authGuard` chega com a US02, `TODO #2`) | `FixedRoutesService` (`/fixed_routes`), `CampusesService` (`/campuses`), `PostalCodeService` (ViaCEP), `AuthService` (a pessoa da sessão) | US04 |
+| `auth` | `/entrar` e `/criar-conta` | `guestGuard` | `AuthService` → Supabase Auth (pelo SDK; nada vai para a coleção `users` do `db.json`) | US01, US02 |
+| `driver` | `/minhas-rotas` e `/minhas-rotas/nova` | `authGuard` | `FixedRoutesService` (`/fixed_routes`), `CampusesService` (`/campuses`), `PostalCodeService` (ViaCEP), `AuthService` (a pessoa da sessão) | US04 |
 | `search` | `/rotas/:routeId` | — (o motorista chega pelo envio do formulário ou por "Minhas rotas") | `FixedRoutesService`, `CampusesService` | US04 |
 
 ---
@@ -782,6 +820,9 @@ erDiagram
 | 26/11/2026 | 1.2.0 | US04 (#4): id à mão no `db.json` não é só de dígitos (§2); a falha de API de terceiros é traduzida por quem chama, e os interceptors só agem no `environment.apiUrl` (§2.1); sufixos `.service.ts` e `.pipe.ts` (§2.3); `weekday-picker`, `segmented-control` e `route-card` no mapa, sem `direction-toggle` e `seat-stepper` (§3); nome do parâmetro da URL no `input()` (§4); o endereço fixo do ViaCEP mora no Service (§5.3); duas linhas da US04 no mapa (§6) |
 | 26/11/2026 | 1.2.1 | US04 (#4), pendências da auditoria final: a caixa que não conhece domínio nenhum também sobe para `shared/ui/`, como o `weekday-picker` e o `segmented-control`, desde o primeiro uso, e o `trip-list` ainda não nasceu (§3); a tela da rota não tem resolver, que fica para as telas que precisam do dado para abrir (§4); na E2 as viagens são calculadas na tela da rota, e a gravação em `trips` nasce com a assinatura, com o nome `FixedRoutesService` corrigido (§5.1); o `AuthService` na linha `driver` do mapa (§6) |
 | 29/11/2026 | 1.3.0 | Atividade 14 (`chore/supabase-auth`): o Supabase Auth entra antes dos dados, uma troca de cada vez (§2); `@supabase/supabase-js` na Stack, só para o Auth (§2); a sessão, o cliente por `InjectionToken`, o erro pelo `error.code`, o domínio da UTFPR no formulário e o Confirm email desligado no desenvolvimento (§2.1); o `authInterceptor` nasce com o Auth, levando o token ao `apiUrl` (§2.1); o projeto no Supabase e a fase da Atividade 14 na tabela de ambientes (§5.3); a conta pendente pelo `email_not_confirmed` do Supabase Auth, sem o `emailVerified` do `db.json` (§5.1) |
+| 01/12/2026 | 1.4.0 | US02 (#2): o SDK do Supabase na abertura e o aviso do pacote inicial em 700 kB; o cliente falso do Supabase como padrão de todos os testes (§2); a caixa `resend-verification` em `features/auth/` (§3); a raiz e o `guestGuard` levam a `/minhas-rotas` até a agenda existir, pelo `SIGNED_IN_HOME` (§4); os guards chegaram, e a conta vai para o Supabase Auth, não mais para `/users` (§6) |
+| 03/12/2026 | 1.4.1 | US02 (#2), Tarefas 8 e 9: as duas regras do `authInterceptor`, a barra depois do `apiUrl` e a espera pela sessão guardada; o `errorInterceptor` só encerra a sessão no 401, sem navegar (§2.1); a casca escolhe o menu pela sessão e leva a `/entrar` quem perde a sessão numa tela que pede conta, reconhecida pelo `authGuard` no `canActivate` (§4) |
+| 03/12/2026 | 1.4.2 | US02 (#2), Tarefa 10, pendências da auditoria final: o `app.config.ts` registra o `authInterceptor` desde a Atividade 14, e o pacote inicial tem 609 kB (§2); o SDK do Supabase é importado só em `core/auth/`, e o `AuthService` é a única classe que o chama (§2.1); os dois guards esperam a sessão guardada ser lida (`whenReady()`) antes de decidir (§4) |
 
 ---
 

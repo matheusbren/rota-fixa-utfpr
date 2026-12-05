@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
-import { startWith, switchMap } from 'rxjs';
+import { of, startWith, switchMap } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { FixedRoutesService } from '../../../core/data/fixed-routes.service';
 import { RouteCard } from './route-card/route-card';
@@ -24,13 +24,15 @@ export class MyRoutes {
   // A busca sai quando a tela abre, quando a pessoa da sessão muda e a cada nova tentativa; a busca
   // nova cancela a anterior (`switchMap`). Toda busca começa sem resultado, o que a tela mostra
   // como "Carregando as suas rotas…", e o Service já devolve a falha como resultado: o signal
-  // nunca guarda um erro (architecture.md §2.1).
+  // nunca guarda um erro (architecture.md §2.1). Sem ninguém na sessão, nenhuma busca sai sem dono.
   protected readonly routesLookup = toSignal(
     toObservable(
       computed(() => ({ driverId: this.auth.currentUserId(), attempt: this.attempts() })),
     ).pipe(
       switchMap(({ driverId }) =>
-        this.fixedRoutes.lookupActiveByDriver(driverId).pipe(startWith(undefined)),
+        driverId === null
+          ? of(undefined)
+          : this.fixedRoutes.lookupActiveByDriver(driverId).pipe(startWith(undefined)),
       ),
     ),
   );

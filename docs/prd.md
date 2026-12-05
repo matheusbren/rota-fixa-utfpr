@@ -1,8 +1,8 @@
 # 📄 Product Requirements Document (PRD)
 
 **Projeto:** Rota Fixa UTFPR
-**Versão:** 1.4.0
-**Última atualização:** 26/11/2026
+**Versão:** 1.5.0
+**Última atualização:** 03/12/2026
 
 > 🤖 **Este documento é a fonte da verdade sobre o QUE o produto faz.** Regra de
 > negócio que não estiver aqui não existe — nem para a equipe, nem para a IA.
@@ -100,15 +100,16 @@ universidade.
       cadastrar de novo, **então** vejo a mensagem de e-mail já cadastrado com o
       caminho para entrar, e nenhuma conta duplicada é criada.
 - [ ] **Dado** que já existe conta com aquele e-mail e ela está pendente de
-      verificação, **quando** tento cadastrar de novo, **então** vejo o aviso de
-      verificação pendente e a opção de reenviar, e nenhuma conta duplicada é
-      criada.
+      verificação, **quando** tento cadastrar de novo, **então** recebo a mesma
+      mensagem de que falta verificar o e-mail, e nenhuma conta duplicada é
+      criada. O aviso de verificação pendente e a opção de reenviar ficam na
+      tela de entrada (US02).
 
 **Regras relacionadas:** RN01
 
 ---
 
-### US02 — Entrar e sair da plataforma · `Must Have` · `S` · Status: `Ready`
+### US02 — Entrar e sair da plataforma · `Must Have` · `S` · Status: `Live`
 
 **Como** usuário cadastrado, **eu quero** entrar e sair da plataforma **para
 que** as minhas caronas e os meus dados fiquem acessíveis só para mim.
@@ -116,14 +117,16 @@ que** as minhas caronas e os meus dados fiquem acessíveis só para mim.
 **Critérios de aceite:**
 
 - [ ] **Dado** que informo e-mail e senha corretos de uma conta verificada,
-      **quando** entro, **então** chego na minha agenda da semana já autenticado.
+      **quando** entro, **então** chego em "Minhas rotas" já autenticado. A
+      agenda da semana passa a ser a primeira tela quando existir (US08).
 - [ ] **Dado** que informo senha incorreta, **quando** tento entrar, **então**
       vejo "E-mail ou senha inválidos", sem dizer qual dos dois errei, e
       continuo na tela de entrada.
 - [ ] **Dado** que a conta está pendente de verificação, **quando** tento entrar,
       **então** vejo o aviso de verificação pendente e a opção de reenviar.
 - [ ] **Dado** que estou autenticado, **quando** saio, **então** a sessão é
-      encerrada e tentar abrir a agenda me leva de volta para a tela de entrada.
+      encerrada e tentar abrir "Minhas rotas" me leva de volta para a tela de
+      entrada.
 - [ ] **Dado** que não estou autenticado, **quando** abro pelo endereço direto
       uma tela que exige conta, **então** sou levado para a tela de entrada e,
       depois de entrar, chego na tela que eu havia pedido.
@@ -614,6 +617,7 @@ basta.
 | 07/10/2026 | 1.2.0  | Revisão cruzada da Entrega 1: visitante não vê "foto" (o produto não guarda foto) e frase do administrador corrigida. |
 | 18/11/2026 | 1.3.0  | US01 entregue (`Live`, spec #1): o aviso de conta pendente ao entrar passa para a US02, e a US01 trata a conta pendente no novo cadastro, separada da conta ativa. |
 | 26/11/2026 | 1.4.0  | US04 entregue (`Live`, spec #4): as viagens das quatro semanas aparecem na tela da rota; na busca, a rota entra com a US05. |
+| 03/12/2026 | 1.5.0  | US02 entregue (`Live`, spec #2): quem entra chega em "Minhas rotas" até a agenda existir (US08); com o Supabase Auth, o cadastro repetido de conta pendente recebe a mensagem de verificação, e o reenvio fica na tela de entrada. |
 
 ---
 

@@ -1,7 +1,8 @@
-import { Service, inject, signal } from '@angular/core';
-import { Observable, catchError, map, of, switchMap } from 'rxjs';
+import { DestroyRef, Service, computed, inject, signal } from '@angular/core';
+import { AuthError, Session } from '@supabase/supabase-js';
+import { Observable, catchError, defer, from, map, of, switchMap } from 'rxjs';
 import { normalizeEmail } from '../../shared/validators/institutional-email';
-import { UsersService } from '../data/users.service';
+import { SUPABASE } from './supabase';
 
 export interface SignUpData {
   fullName: string;
@@ -9,51 +10,147 @@ export interface SignUpData {
   password: string;
 }
 
-export type SignUpResult = 'created' | 'active' | 'pending' | 'failed';
+// `created`: a conta nasceu pendente, falta verificar o e-mail; `created-active`: a conta nasceu
+// ativa e já dá para entrar; `active`: o e-mail já tem conta.
+export type SignUpResult = 'created' | 'created-active' | 'active' | 'failed';
+
+export type SignInResult = 'signed-in' | 'invalid' | 'unverified' | 'failed';
+
+export type ResendResult = 'sent' | 'failed';
+
+// O que a resposta da entrada quer dizer para a tela, pelo `error.code` do Supabase Auth e nunca
+// pela `message`, que vem em inglês (architecture.md §2.1). A senha errada e o e-mail sem conta
+// chegam com o mesmo `invalid_credentials` (US02, CA2). Qualquer outro erro, inclusive a conexão
+// que cai (que chega sem `code`), é uma falha só (CA6).
+function signInResultOf(error: AuthError | null): SignInResult {
+  if (error === null) {
+    return 'signed-in';
+  }
+  switch (error.code) {
+    case 'invalid_credentials':
+      return 'invalid';
+    case 'email_not_confirmed':
+      return 'unverified';
+    default:
+      return 'failed';
+  }
+}
 
 @Service()
 export class AuthService {
-  private readonly users = inject(UsersService);
+  private readonly supabase = inject(SUPABASE);
 
-  // TODO #2: sem entrar e sair, a pessoa da sessão é sempre a pessoa de exemplo gravada em `users`
-  // no db.json: é ela quem publica as rotas e de quem são as "Minhas rotas" (spec da US04, "Assume
-  // que"). A sessão real nasce com a US02, que passa a trocar este id ao entrar e ao sair.
-  private readonly userId = signal('sample-user');
+  // A sessão de quem entrou, ou `null`. Quem a guarda no navegador e a renova é o próprio SDK; aqui
+  // ela só muda pelo `onAuthStateChange` (architecture.md §2.1).
+  private readonly session = signal<Session | null>(null);
+  private readonly sessionRead = signal(false);
+  private markReady: () => void = () => undefined;
+  private readonly readyPromise = new Promise<void>((resolve) => (this.markReady = resolve));
 
-  // Só o AuthService troca a pessoa da sessão; as telas apenas a leem (architecture.md §2.1).
-  readonly currentUserId = this.userId.asReadonly();
+  // Só o AuthService troca a sessão; os guards, o interceptor e as telas apenas a leem
+  // (architecture.md §2.1).
+  readonly currentUserId = computed(() => this.session()?.user.id ?? null);
+  readonly accessToken = computed(() => this.session()?.access_token ?? null);
+  readonly signedIn = computed(() => this.session() !== null);
+  // A sessão guardada no navegador já foi lida: antes disso, `signedIn` ainda não diz nada
+  // (US02, CA7).
+  readonly ready = this.sessionRead.asReadonly();
 
-  // Antes de gravar, procura o e-mail: se ele já tem conta, ativa (CA6) ou pendente de
-  // verificação (CA7), nenhuma outra é criada.
-  // Toda conta nasce passageiro (`member`) e pendente até o e-mail ser verificado.
-  // Sem conexão ou com erro do servidor, na busca ou na gravação, o resultado é um só:
-  // `failed` (CA9). A tela não recebe o erro técnico.
-  // TODO #20: na E2 o cadastro é simulado na coleção `users` do db.json e nenhum e-mail é
-  // enviado: a conta só deixa de ser pendente quando alguém edita o `emailVerified` no db.json
-  // (spec, "Assume que"). Na E3 o cadastro vira Supabase Auth, com a verificação de e-mail de
-  // verdade (architecture.md §2.1).
+  constructor() {
+    // O primeiro evento é o `INITIAL_SESSION`, com a sessão guardada (ou `null`); depois vêm a
+    // entrada, a saída e a renovação do token. O callback só guarda a sessão: chamar o Supabase de
+    // dentro dele pode travar o SDK.
+    const { data } = this.supabase.auth.onAuthStateChange((_event, session) => {
+      this.session.set(session);
+      this.sessionRead.set(true);
+      this.markReady();
+    });
+    inject(DestroyRef).onDestroy(() => data.subscription.unsubscribe());
+  }
+
+  // Resolve quando a sessão guardada já foi lida, para quem precisa decidir com ela (US02, CA7).
+  whenReady(): Promise<void> {
+    return this.readyPromise;
+  }
+
+  // Entra com o e-mail normalizado, como no cadastro (US02, CA4). Com a senha certa, o SDK guarda a
+  // sessão e a anuncia pelo `onAuthStateChange` antes de responder: quando o `signed-in` chega, a
+  // conta já está na sessão. O pedido só sai depois de a sessão guardada ser lida: um
+  // `INITIAL_SESSION` que chegasse depois do `SIGNED_IN` deixaria a sessão vazia, e o `authGuard`
+  // levaria de volta a `/entrar` quem acabou de entrar (CA9). A tela recebe só o resultado, nunca o
+  // erro técnico; o erro que o SDK lança, em vez de devolver, também vira `failed`.
+  signIn(email: string, password: string): Observable<SignInResult> {
+    return from(this.whenReady()).pipe(
+      switchMap(() =>
+        this.supabase.auth.signInWithPassword({ email: normalizeEmail(email), password }),
+      ),
+      map(({ error }) => signInResultOf(error)),
+      catchError(() => of<SignInResult>('failed')),
+    );
+  }
+
+  // Sai da conta (US02, CA8). Só deste navegador (`scope: 'local'`), e não o padrão do SDK
+  // (`global`), que tiraria a pessoa de todos os aparelhos dela e, sem conexão, a deixaria dentro:
+  // no computador da faculdade, a próxima pessoa continuaria com a conta dela. Com o `local`, o SDK
+  // apaga a sessão antes de avisar o servidor e a anuncia (`SIGNED_OUT`); o erro da resposta, que só
+  // diz que o servidor não ficou sabendo, é ignorado. Quem reage à saída lê a sessão, não a Promise.
+  async signOut(): Promise<void> {
+    await this.supabase.auth.signOut({ scope: 'local' });
+  }
+
+  // Cria a conta no Supabase Auth, com o e-mail normalizado como na entrada e o nome completo, que
+  // vai para os dados da conta (`user_metadata.full_name`); nada vai para a coleção `users` do
+  // db.json (US02, CA14). O resultado sai da resposta, nunca da `message`, que vem em inglês:
+  // - `user_already_exists` (com o Confirm email desligado): o e-mail já tem conta, e nenhuma outra
+  //   é criada (CA15);
+  // - a conta com sessão (Confirm email desligado): o SDK já guardou a sessão, e o cadastro não
+  //   deixa ninguém dentro (US01, "Fora de escopo"). A saída é só deste navegador (`scope:
+  //   'local'`): o SDK apaga a sessão antes de avisar o servidor, então ela some mesmo que a
+  //   conexão caia; o erro da saída, que só diz que o servidor não ficou sabendo, é ignorado;
+  // - a conta sem sessão (Confirm email ligado): pendente, falta verificar o e-mail. É também o que
+  //   o Supabase Auth devolve, disfarçado, para um e-mail que já tem conta: ele nunca diz que a
+  //   conta existe nem que está pendente (decisão do plano, Tarefa 7);
+  // - qualquer outro erro, inclusive a conexão que cai, ou o erro que o SDK lança: `failed` (US01,
+  //   CA9). A tela não recebe o erro técnico. O erro lançado na saída depois do cadastro (o
+  //   armazenamento do navegador falhando, por exemplo) também vira `failed`, com a conta já
+  //   criada: tentar de novo cai no "Este e-mail já tem conta" (CA15).
+  // TODO #20: a verificação de e-mail (Confirm email) está desligada no projeto do Supabase
+  // enquanto desenvolvemos. O cadastro devolve a conta já ativa, e a conta pendente só aparece com
+  // a verificação ligada: até lá, quem a prova são os testes, com o cliente falso. Religar pede um
+  // servidor de e-mail próprio (architecture.md §2.1).
   signUp({ fullName, email, password }: SignUpData): Observable<SignUpResult> {
-    const normalizedEmail = normalizeEmail(email);
-    return this.users.findByEmail(normalizedEmail).pipe(
-      switchMap((existing) => {
-        if (existing) {
-          return of<SignUpResult>(existing.emailVerified ? 'active' : 'pending');
+    return defer(() =>
+      this.supabase.auth.signUp({
+        email: normalizeEmail(email),
+        password,
+        options: { data: { full_name: fullName } },
+      }),
+    ).pipe(
+      switchMap(({ data, error }) => {
+        if (error !== null) {
+          return of<SignUpResult>(error.code === 'user_already_exists' ? 'active' : 'failed');
         }
-        return this.users
-          .create(
-            { fullName, email: normalizedEmail, role: 'member', emailVerified: false },
-            password,
-          )
-          .pipe(map((): SignUpResult => 'created'));
+        if (data.session === null) {
+          return of<SignUpResult>('created');
+        }
+        return from(this.supabase.auth.signOut({ scope: 'local' })).pipe(
+          map((): SignUpResult => 'created-active'),
+        );
       }),
       catchError(() => of<SignUpResult>('failed')),
     );
   }
 
-  // O tipo já recebe o e-mail da conta pendente, para a troca da E3 não mexer na tela
-  // (architecture.md §2.1). A função da E2 não declara o parâmetro porque não o usa.
-  // TODO #20: na E2 nenhum e-mail é enviado (spec, "Assume que"), então o reenvio só devolve
-  // sucesso. Com o Supabase Auth, ele pede o reenvio de verdade para esse e-mail, normalizado
-  // como no `signUp` (a tela entrega o que a pessoa digitou).
-  readonly resendVerification: (email: string) => Observable<void> = () => of(undefined);
+  // Pede ao Supabase Auth um novo e-mail de verificação para a conta pendente (US02, CA3), com o
+  // e-mail normalizado como na entrada (a tela entrega o que a pessoa digitou). A tela recebe só o
+  // resultado, nunca o erro técnico: `sent` quando o e-mail saiu, `failed` quando o SDK devolve ou
+  // lança um erro, para a tela avisar a falha em vez de ficar em silêncio (PRD §7).
+  resendVerification(email: string): Observable<ResendResult> {
+    return defer(() =>
+      this.supabase.auth.resend({ type: 'signup', email: normalizeEmail(email) }),
+    ).pipe(
+      map(({ error }): ResendResult => (error === null ? 'sent' : 'failed')),
+      catchError(() => of<ResendResult>('failed')),
+    );
+  }
 }

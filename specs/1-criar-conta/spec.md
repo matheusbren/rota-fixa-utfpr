@@ -55,11 +55,12 @@ universidade.
       maiúsculas de minúsculas), **quando** confirmo o cadastro, **então** vejo
       "Este e-mail já tem conta" com o link "Entrar", e nenhuma conta duplicada é
       criada.
-- [ ] **CA7 — Dado** que já existe conta com aquele e-mail e ela está pendente de
+- [ ] ~~**CA7 — Dado** que já existe conta com aquele e-mail e ela está pendente de
       verificação, **quando** confirmo o cadastro, **então** vejo o aviso de
       verificação pendente com o botão "Reenviar e-mail de verificação" e
       nenhuma conta duplicada é criada; **quando** toco em "Reenviar e-mail de
-      verificação", **então** vejo "E-mail reenviado".
+      verificação", **então** vejo "E-mail reenviado".~~ Deixou de valer com a
+      US02 (nota depois da lista).
 - [ ] **CA8 — Dado** que confirmo um cadastro válido, **quando** a gravação está
       em andamento, **então** o botão mostra "Criando conta…" e fica bloqueado,
       e um segundo toque não cria uma segunda conta.
@@ -67,6 +68,14 @@ universidade.
       (sem conexão ou erro do servidor), **então** vejo "Não foi possível criar a
       conta. Tente de novo.", os campos continuam preenchidos e posso confirmar
       de novo.
+
+> **Depois da US02 (01/12/2026).** A conta passou a nascer no Supabase Auth
+> (spec #2, CA14 e CA15), que nunca diz que um e-mail já tem conta pendente.
+> Por isso o CA7 deixou de valer: cadastrar de novo um e-mail pendente mostra a
+> mesma mensagem do CA3, sem o botão de reenviar, e não cria conta duplicada.
+> O aviso de conta pendente e o reenvio ficam na tela de entrar (US02, CA3). O
+> CA6 só vale com a verificação de e-mail desligada no Supabase; ligada, o
+> e-mail repetido também recebe a mensagem do CA3 (US02, CA15).
 
 ## Fora de escopo
 

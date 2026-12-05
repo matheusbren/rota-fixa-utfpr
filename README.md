@@ -28,7 +28,7 @@ Recorte da equipe sobre o tema do semestre (gestão de caronas na UTFPR):
 - **Frontend:** Angular (standalone e Signals)
 - **Framework CSS:** Tailwind CSS + DaisyUI, com tema próprio a partir do [docs/design-tokens.md](docs/design-tokens.md)
 - **Fontes e ícones:** Overpass e Material Symbols Rounded (Google Fonts)
-- **Dados:** json-server no MVP e Supabase como BaaS planejado (Postgres, Auth e Row Level Security)
+- **Dados:** o Supabase Auth guarda as contas e a sessão; os dados (rotas e câmpus) continuam no json-server até a troca da Atividade 15, quando vão para o Supabase (Postgres e Row Level Security)
 - **Testes e qualidade:** Vitest, angular-eslint e Prettier
 
 As linhas de versão que a equipe segue estão no [docs/architecture.md](docs/architecture.md); a versão exata instalada fica no `package.json`, que nasce na Atividade 07.
@@ -60,9 +60,9 @@ Depois, abra dois terminais na raiz do repositório:
 | 1        | `npm run api` | Sobe o json-server em `http://localhost:3000`, com os dados do `db.json`         |
 | 2        | `npm start`   | Compila o app e serve em `http://localhost:4200`; recompila a cada arquivo salvo |
 
-Abra `http://localhost:4200` no navegador. O app abre em "Criar conta", e o menu leva a
-"Minhas rotas" e a "Publicar uma rota fixa". Até o login chegar (Entrega 3), quem publica é
-uma pessoa de exemplo do `db.json`.
+Abra `http://localhost:4200` no navegador. Quem ainda não entrou chega na tela de entrar, e o
+menu tem "Entrar" e "Criar conta". Depois de entrar, o menu leva a "Minhas rotas", a "Publicar
+uma rota fixa" e ao "Sair", e quem publica é a conta que entrou.
 
 Para conferir o código, num terceiro terminal, também na raiz:
 
@@ -72,8 +72,8 @@ Para conferir o código, num terceiro terminal, também na raiz:
 | `npm run lint`  | Confere o código com as regras do angular-eslint                          |
 | `npm run build` | Gera a versão de produção do app (a publicação é da Entrega 3)            |
 
-O json-server grava no `db.json` o que se cria pelo app (contas e rotas). Para voltar aos
-dados originais: `git restore db.json`.
+O json-server grava no `db.json` só as rotas que se criam pelo app; as contas ficam no
+Supabase Auth. Para voltar aos dados originais: `git restore db.json`.
 
 ## Telas da Aplicação
 
