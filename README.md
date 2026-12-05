@@ -28,7 +28,7 @@ Recorte da equipe sobre o tema do semestre (gestão de caronas na UTFPR):
 - **Frontend:** Angular (standalone e Signals)
 - **Framework CSS:** Tailwind CSS + DaisyUI, com tema próprio a partir do [docs/design-tokens.md](docs/design-tokens.md)
 - **Fontes e ícones:** Overpass e Material Symbols Rounded (Google Fonts)
-- **Dados:** o Supabase Auth guarda as contas e a sessão; os dados (rotas e câmpus) continuam no json-server até a troca da Atividade 15, quando vão para o Supabase (Postgres e Row Level Security)
+- **Dados:** Supabase. O Auth guarda as contas e a sessão, e as rotas e os câmpus ficam em tabelas do Postgres, protegidas por regras por linha (Row Level Security). O SQL das tabelas e das regras está em [supabase/schema.sql](supabase/schema.sql)
 - **Testes e qualidade:** Vitest, angular-eslint e Prettier
 
 As linhas de versão que a equipe segue estão no [docs/architecture.md](docs/architecture.md); a versão exata instalada fica no `package.json`, que nasce na Atividade 07.
@@ -53,27 +53,26 @@ npm install
 O `npm install` roda uma vez, na raiz, e instala também o app em `apps/web`: o repositório
 é um workspace do npm.
 
-Depois, abra dois terminais na raiz do repositório:
+Depois, num terminal, na raiz do repositório:
 
-| Terminal | Comando       | O que faz                                                                        |
-| -------- | ------------- | -------------------------------------------------------------------------------- |
-| 1        | `npm run api` | Sobe o json-server em `http://localhost:3000`, com os dados do `db.json`         |
-| 2        | `npm start`   | Compila o app e serve em `http://localhost:4200`; recompila a cada arquivo salvo |
+| Comando     | O que faz                                                                        |
+| ----------- | -------------------------------------------------------------------------------- |
+| `npm start` | Compila o app e serve em `http://localhost:4200`; recompila a cada arquivo salvo |
+
+O app precisa de internet: as contas e os dados ficam no Supabase, e não há servidor de dados
+para subir na máquina.
 
 Abra `http://localhost:4200` no navegador. Quem ainda não entrou chega na tela de entrar, e o
 menu tem "Entrar" e "Criar conta". Depois de entrar, o menu leva a "Minhas rotas", a "Publicar
 uma rota fixa" e ao "Sair", e quem publica é a conta que entrou.
 
-Para conferir o código, num terceiro terminal, também na raiz:
+Para conferir o código, num segundo terminal, também na raiz:
 
 | Comando         | O que faz                                                                 |
 | --------------- | ------------------------------------------------------------------------- |
 | `npm test`      | Roda os testes de unidade (Vitest) e fica observando os arquivos; `q` sai |
 | `npm run lint`  | Confere o código com as regras do angular-eslint                          |
 | `npm run build` | Gera a versão de produção do app (a publicação é da Entrega 3)            |
-
-O json-server grava no `db.json` só as rotas que se criam pelo app; as contas ficam no
-Supabase Auth. Para voltar aos dados originais: `git restore db.json`.
 
 ## Telas da Aplicação
 

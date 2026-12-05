@@ -66,6 +66,9 @@
     e relação `_embed`. Mas o valor de um filtro que só tem dígitos vira
     número (`driverId=123` não acha o `"123"` gravado): por isso id escrito à
     mão no `db.json` nunca é só de dígitos, como o `sample-user` (US04).
+    **Saiu do repositório na Atividade 15** (#20): o `db.json`, o script `api`
+    e a dependência. A versão com json-server continua guardada no Git, na
+    tag `entrega-2`.
   - **E3 — Supabase:** Postgres com as tabelas do §5.2, Supabase Auth para
     conta e sessão, e Row Level Security escrita a partir da coluna "Não pode"
     do PRD §3. Escolhido porque o modelo é relacional (rota → viagem → vaga),
@@ -275,7 +278,6 @@ etiqueta 4 px (`--radius-selector`); borda de 1 px e `--depth: 0` (sem sombra).
 | Vitest + jsdom                                | 5.1 + 30.1            | o jsdom é o navegador simulado em que os testes rodam, no terminal                                                                          |
 | Tailwind CSS + `@tailwindcss/postcss`         | 4.3                   | entra pelo PostCSS (`apps/web/.postcssrc.json`), como o `ng new --style=tailwind` gera                                                      |
 | DaisyUI                                       | 5.7                   | com `themes: false`: só o tema `rota-fixa` existe, inclusive no modo escuro do aparelho                                                     |
-| json-server                                   | 1.0.0-beta.15         | a linha 1 da §2; instalado na raiz, onde está o `db.json`                                                                                   |
 | ESLint + angular-eslint + typescript-eslint   | 10.14 + 22.6 + 8.72.1 | o typescript-eslint fica na mesma versão que o angular-eslint usa; os dois sobem juntos, senão nasce um `node_modules` dentro de `apps/web` |
 | Prettier + eslint-config-prettier             | 3.9 + 10.1            | na raiz, valendo para o repositório inteiro                                                                                                 |
 
@@ -349,8 +351,7 @@ O `package.json` da raiz declara os subprojetos e concentra os comandos:
     "build": "npm run build -w apps/web",
     "test": "npm run test -w apps/web",
     "lint": "npm run lint -w apps/web",
-    "format": "prettier --write .",
-    "api": "json-server db.json"
+    "format": "prettier --write ."
   }
 }
 ```
@@ -574,8 +575,8 @@ classes (ID19), em `core/auth/` e ao lado da feature que os usa:
 - **Por que `FixedRoute` e não `Route`:** `Route` e `Routes` já são tipos do
   roteador do Angular. Nas telas, o prefixo `route-` dos seletores do Figma
   (`app-route-detail`) sempre quer dizer rota fixa.
-- **Coleções do json-server:** as chaves do `db.json` são os nomes das
-  tabelas (`fixed_routes`, `trips`…), então a URL da E2 já é a da E3
+- **Coleções do json-server (E2):** as chaves do `db.json` eram os nomes
+  das tabelas (`fixed_routes`, `trips`…), então a URL da E2 já era a da E3
   (`/fixed_routes`).
 - **Identificadores:** `id` é string nas duas fases — o json-server da linha 1
   gera string, e o Supabase usa `uuid`. O `id` de `users` na E3 é o mesmo do
@@ -588,7 +589,8 @@ classes (ID19), em `core/auth/` e ao lado da feature que os usa:
   pendente recebe o erro `email_not_confirmed`, que o `AuthService` traduz
   (§2.1). Com o Confirm email desligado no desenvolvimento, nenhuma conta fica
   pendente. O campo `emailVerified` que a E2 simulava em `users` do `db.json`
-  sai de uso; a coleção fica como está até a migração dos dados (#20).
+  saiu de uso, e a coleção saiu junto com o `db.json`, na Atividade 15 (#20).
+  Religar o Confirm email é assunto da #43.
 - **Tempo:** instante em ISO 8601 com fuso (`2026-10-14T18:00:00-03:00`),
   `timestamptz` no Supabase. `departureTime` da rota é só a hora (`18:00`);
   `departsAt` da viagem é a data e a hora. `weekdays` é a lista de dias no
@@ -818,8 +820,8 @@ UTFPR`, plano gratuito, região **South America (São Paulo)**, a mais perto
   de quem usa. Todos os integrantes são membros da organização e abrem o
   projeto no painel com a conta de cada um.
 - **Authentication → URL Configuration:** Site URL `http://localhost:4200`, o
-  endereço do `ng serve` (o padrão do Supabase, 3000, é o do nosso
-  json-server). Muda para o endereço publicado na Atividade 16.
+  endereço do `ng serve` (o padrão do Supabase, 3000, era o do
+  json-server do MVP). Muda para o endereço publicado na Atividade 16.
 - **Authentication → Sign In / Providers → Email:** Confirm email
   **desligado** enquanto desenvolvemos (o porquê está na §2.1).
 - O **Project URL** e a **chave publicável** (botão Connect do painel) vão
@@ -879,7 +881,7 @@ UTFPR`, plano gratuito, região **South America (São Paulo)**, a mais perto
 | 03/12/2026 | 1.4.1  | US02 (#2), Tarefas 8 e 9: as duas regras do `authInterceptor`, a barra depois do `apiUrl` e a espera pela sessão guardada; o `errorInterceptor` só encerra a sessão no 401, sem navegar (§2.1); a casca escolhe o menu pela sessão e leva a `/entrar` quem perde a sessão numa tela que pede conta, reconhecida pelo `authGuard` no `canActivate` (§4)                                                                                                                                                                                                                                      |
 | 03/12/2026 | 1.4.2  | US02 (#2), Tarefa 10, pendências da auditoria final: o `app.config.ts` registra o `authInterceptor` desde a Atividade 14, e o pacote inicial tem 609 kB (§2); o SDK do Supabase é importado só em `core/auth/`, e o `AuthService` é a única classe que o chama (§2.1); os dois guards esperam a sessão guardada ser lida (`whenReady()`) antes de decidir (§4)                                                                                                                                                                                                                              |
 | 04/12/2026 | 1.5.0  | Atividade 15, US11 (#8), Tarefa 1, antes do código: o `authInterceptor` põe o `apikey` em toda requisição ao `apiUrl`, com ou sem sessão, e o `errorInterceptor` avisa a causa numa faixa da casca e encerra a sessão no 401, sem substituir o `failed` dos Services (§2.1); o resolver e o `**` abrem a página não encontrada, e não mais a lista nem `/rotas` (§4); o `id` de `campuses` é texto, o mesmo do `db.json` (§5.1 e §5.2)                                                                                                                                                      |
-| 05/12/2026 | 1.5.1  | Atividade 15 (`chore/20-dados-no-supabase`, #20): a troca dos dados para o Supabase vira tarefa técnica, num PR de manutenção, antes da história (US11, #8); quem é o dono de cada tabela e as regras por linha, em português, com o nome de cada política (§5.2.1)                                                                                                                                                                                                                                                                                                                         |
+| 05/12/2026 | 1.5.1  | Atividade 15 (`chore/20-dados-no-supabase`, #20): a troca dos dados para o Supabase vira tarefa técnica, num PR de manutenção, antes da história (US11, #8); quem é o dono de cada tabela e as regras por linha, em português, com o nome de cada política (§5.2.1); o json-server sai do repositório, com o `db.json`, o script `api` e a dependência (§2, §2.3, §3.1), e os `TODO #20` que continuam passam a apontar para a #43                                                                                                                                                          |
 
 ---
 
