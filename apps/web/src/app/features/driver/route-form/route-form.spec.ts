@@ -7,13 +7,20 @@ import {
 import { DeferBlockBehavior, TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { environment } from '../../../../environments/environment';
 import { appConfig } from '../../../app.config';
 import {
   FakeSupabase,
   fakeSession,
   provideFakeSupabase,
 } from '../../../core/auth/testing/fake-supabase';
+import {
+  FIXED_ROUTES_URL,
+  FixedRouteRow,
+  fixedRouteRow,
+  isActiveRoutesSearchOf,
+  isCampusesList,
+  isRouteById,
+} from '../../../core/data/testing/fixed-routes-requests';
 
 // O id da conta que entrou, como o Supabase Auth o cria: um UUID (architecture.md §5.1).
 const ACCOUNT_A = '3f6c1a52-8e4b-4d27-9c1e-5a7b2d9e0f13';
@@ -39,28 +46,17 @@ const CAMPUSES = CAMPUS_NAMES.map((name, index) => ({ id: `${index + 1}`, name, 
 // O id do câmpus de Guarapuava, como o servidor o devolve.
 const GUARAPUAVA_ID = CAMPUSES.find(({ name }) => name === 'Guarapuava')?.id;
 
-// A coleção das rotas no json-server.
-const FIXED_ROUTES_URL = `${environment.apiUrl}/fixed_routes`;
+// A busca das rotas ativas da conta que entrou, que o envio confere antes de gravar (CA12).
+const isActiveRoutesSearch = isActiveRoutesSearchOf(ACCOUNT_A);
 
-// As rotas ativas da conta que entrou, que o envio confere antes de gravar (CA12).
-const ACTIVE_ROUTES_URL = `${FIXED_ROUTES_URL}?driverId=${ACCOUNT_A}&status=active`;
-
-// Uma rota ativa da conta que entrou, já gravada: do Centro, segunda, quarta e sexta às 07:30.
-const ACTIVE_ROUTE = {
+// Uma rota ativa da conta que entrou, já gravada, como o servidor a devolve (a linha da tabela,
+// com as colunas em snake_case e a hora com os segundos): do Centro, segunda, quarta e sexta às
+// 07:30.
+const ACTIVE_ROUTE = fixedRouteRow({
   id: 'rota-do-centro',
-  driverId: ACCOUNT_A,
-  campusId: GUARAPUAVA_ID,
-  direction: 'to_campus',
-  neighborhood: 'Centro',
-  meetingPoint: 'Frente da Padaria Central',
-  weekdays: [1, 3, 5],
-  departureTime: '07:30',
-  seats: 3,
-  suggestedFareCents: null,
-  status: 'active',
-  closedAt: null,
-  createdAt: '2026-11-20T10:00:00.000Z',
-};
+  driver_id: ACCOUNT_A,
+  campus_id: GUARAPUAVA_ID,
+});
 
 // O aviso da rota nova que coincide com a rota do Centro, com os dados dela (CA12).
 const CONFLICT_MESSAGE = 'Esta rota coincide com a sua rota de Centro (seg, qua e sex às 07:30)';
@@ -160,9 +156,9 @@ describe('RouteForm', () => {
   // A lista de "Minhas rotas" busca as rotas ativas da conta que entrou e, depois, os nomes dos
   // câmpus; o teste faz o papel do servidor, sem nenhuma rota.
   async function answerMyRoutesList(): Promise<void> {
-    httpTesting.expectOne({ method: 'GET', url: ACTIVE_ROUTES_URL }).flush([]);
+    httpTesting.expectOne(isActiveRoutesSearch).flush([]);
     await harness.fixture.whenStable();
-    httpTesting.expectOne({ method: 'GET', url: `${environment.apiUrl}/campuses` }).flush(CAMPUSES);
+    httpTesting.expectOne(isCampusesList).flush(CAMPUSES);
     await harness.fixture.whenStable();
   }
 
@@ -187,7 +183,7 @@ describe('RouteForm', () => {
   // papel do servidor.
   async function openFromMenu(): Promise<void> {
     await tap(menuLink('Publicar uma rota fixa'));
-    httpTesting.expectOne({ method: 'GET', url: `${environment.apiUrl}/campuses` }).flush(CAMPUSES);
+    httpTesting.expectOne(isCampusesList).flush(CAMPUSES);
     await harness.fixture.whenStable();
   }
 
@@ -329,18 +325,30 @@ describe('RouteForm', () => {
   }
 
   // Antes de gravar, o envio confere as rotas ativas da conta que entrou (CA12), e o teste faz o
-  // papel do json-server nessa busca.
-  async function answerActiveRoutes(routes: (typeof ACTIVE_ROUTE)[]): Promise<void> {
-    httpTesting.expectOne({ method: 'GET', url: ACTIVE_ROUTES_URL }).flush(routes);
+  // papel do servidor nessa busca.
+  async function answerActiveRoutes(routes: FixedRouteRow[]): Promise<void> {
+    httpTesting.expectOne(isActiveRoutesSearch).flush(routes);
     await harness.fixture.whenStable();
+  }
+
+  // O teste faz o papel do banco na gravação: devolve a linha gravada, com as colunas que o app
+  // mandou, o id que o banco inventa, o que ele preenche sozinho (`status`, `closed_at`,
+  // `created_at`) e a hora com os segundos, que é como a coluna `time` volta.
+  function publishedRow(sent: Partial<FixedRouteRow>): FixedRouteRow {
+    return fixedRouteRow({
+      ...sent,
+      id: 'rota-nova',
+      departure_time: `${sent.departure_time}:00`,
+      created_at: '2026-11-25T10:00:00+00:00',
+    });
   }
 
   // Depois do envio, a tela da rota busca a rota pelo id e o nome do campus dela, e o teste faz o
   // papel do servidor nas duas buscas.
-  async function answerRouteScreen(route: { id: string }): Promise<void> {
-    httpTesting.expectOne({ method: 'GET', url: `${FIXED_ROUTES_URL}/${route.id}` }).flush(route);
+  async function answerRouteScreen(route: FixedRouteRow): Promise<void> {
+    httpTesting.expectOne(isRouteById(route.id)).flush(route);
     await harness.fixture.whenStable();
-    httpTesting.expectOne({ method: 'GET', url: `${environment.apiUrl}/campuses` }).flush(CAMPUSES);
+    httpTesting.expectOne(isCampusesList).flush(CAMPUSES);
     await harness.fixture.whenStable();
   }
 
@@ -829,9 +837,9 @@ describe('RouteForm', () => {
   });
 
   // CA9, e o CA13 da US02: o POST leva o que a pessoa informou e a conta que entrou como motorista,
-  // e não leva o CEP, que só ajuda a achar o bairro (CA8): o `toEqual` recusa qualquer campo a mais.
-  // O teste faz o papel do json-server: a pessoa não tem rota ativa que conflite (CA12), e o
-  // servidor inventa o id da rota gravada.
+  // nas colunas da tabela, e não leva o CEP, que só ajuda a achar o bairro (CA8): o `toEqual`
+  // recusa qualquer campo a mais. O teste faz o papel do servidor: a pessoa não tem rota ativa que
+  // conflite (CA12), e o banco inventa o id da rota gravada e a grava ativa.
   it('publica a rota ativa, com a conta que entrou como motorista, e abre a tela dela com "Rota publicada"', async () => {
     await openFromMenu();
     await fillInEveryField();
@@ -841,21 +849,17 @@ describe('RouteForm', () => {
 
     const request = httpTesting.expectOne({ method: 'POST', url: FIXED_ROUTES_URL });
     expect(request.request.body).toEqual({
-      driverId: ACCOUNT_A,
-      campusId: GUARAPUAVA_ID,
+      driver_id: ACCOUNT_A,
+      campus_id: GUARAPUAVA_ID,
       direction: 'from_campus',
       neighborhood: 'Centro',
-      meetingPoint: 'Frente da Padaria Central',
+      meeting_point: 'Frente da Padaria Central',
       weekdays: [1, 3, 5],
-      departureTime: '07:30',
+      departure_time: '07:30',
       seats: 3,
-      suggestedFareCents: null,
-      status: 'active',
-      closedAt: null,
-      createdAt: expect.any(String),
     });
 
-    const published = { id: 'rota-nova', ...request.request.body };
+    const published = publishedRow(request.request.body);
     request.flush(published);
     await harness.fixture.whenStable();
     await answerRouteScreen(published);
@@ -910,7 +914,7 @@ describe('RouteForm', () => {
     httpTesting.expectNone(isWrite);
 
     // A resposta chega, e a tela é desenhada antes de a navegação para a rota terminar.
-    const published = { id: 'rota-nova', ...request.request.body };
+    const published = publishedRow(request.request.body);
     request.flush(published);
     harness.fixture.detectChanges();
 
@@ -964,12 +968,12 @@ describe('RouteForm', () => {
 
       // A nova tentativa leva os mesmos dados, e é uma gravação em andamento como a primeira
       // (CA10): o aviso da falha anterior some.
-      expect(retry.request.body).toEqual({ ...sent, createdAt: expect.any(String) });
+      expect(retry.request.body).toEqual(sent);
       expect(page.querySelector('main [role="alert"]')).toBeNull();
       expect(button?.textContent?.trim()).toBe('Publicando…');
       expect(button?.disabled, 'botão bloqueado').toBe(true);
 
-      const published = { id: 'rota-nova', ...retry.request.body };
+      const published = publishedRow(retry.request.body);
       retry.flush(published);
       await harness.fixture.whenStable();
       await answerRouteScreen(published);
@@ -1032,10 +1036,10 @@ describe('RouteForm', () => {
     expect(request.request.body).toMatchObject({
       neighborhood: 'Vila Carli',
       weekdays: [3],
-      departureTime: '09:00',
+      departure_time: '09:00',
     });
 
-    const published = { id: 'rota-nova', ...request.request.body };
+    const published = publishedRow(request.request.body);
     request.flush(published);
     await harness.fixture.whenStable();
     await answerRouteScreen(published);

@@ -1,44 +1,36 @@
-import { HttpRequest, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import {
   HttpTestingController,
   TestRequest,
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { environment } from '../../../environments/environment';
 import { Campus } from '../models/campus';
 import { FixedRoute } from '../models/fixed-route';
 import {
   ActiveFixedRoutesLookup,
+  FixedRouteLookup,
   FixedRoutePublication,
   FixedRoutesService,
   NewFixedRoute,
 } from './fixed-routes.service';
+import {
+  FIXED_ROUTES_URL,
+  FixedRouteRow,
+  isActiveRoutesSearchOf,
+  isCampusesList,
+  isRouteById,
+} from './testing/fixed-routes-requests';
 
-// O relógio parado no instante da publicação, para conferir o `createdAt` (architecture.md §5.1).
-const NOW = '2026-11-25T10:00:00.000Z';
+// O pedido de um registro só ao PostgREST: um objeto, em vez de uma lista com um item.
+const SINGLE_OBJECT = 'application/vnd.pgrst.object+json';
 
-// A coleção das rotas no json-server.
-const FIXED_ROUTES_URL = `${environment.apiUrl}/fixed_routes`;
+// A busca das rotas ativas do motorista que quem chama entrega.
+const isActiveRoutesSearch = isActiveRoutesSearchOf('motorista-42');
 
-// As rotas ativas do motorista que quem chama entrega, filtradas pelo json-server.
-const ACTIVE_ROUTES_URL = `${FIXED_ROUTES_URL}?driverId=motorista-42&status=active`;
-
-// A coleção dos câmpus no json-server, e dois deles como o servidor os devolve.
-const CAMPUSES_URL = `${environment.apiUrl}/campuses`;
+// Dois câmpus como o servidor os devolve: as colunas têm os mesmos nomes do modelo.
 const GUARAPUAVA: Campus = { id: 'guarapuava', name: 'Guarapuava', city: 'Guarapuava' };
 const CURITIBA: Campus = { id: 'curitiba', name: 'Curitiba', city: 'Curitiba' };
-
-// A busca das rotas ativas do motorista, conferida pelo nome de cada parâmetro, e não pela URL
-// inteira, que muda com a ordem deles.
-function isActiveRoutesSearch(request: HttpRequest<unknown>): boolean {
-  return (
-    request.method === 'GET' &&
-    request.url === FIXED_ROUTES_URL &&
-    request.params.get('driverId') === 'motorista-42' &&
-    request.params.get('status') === 'active'
-  );
-}
 
 // A rota como quem chama a entrega: o que a pessoa informou, com os espaços das pontas que ela
 // digitou no bairro e no ponto de encontro, mais o motorista.
@@ -53,9 +45,42 @@ const NEW_ROUTE: NewFixedRoute = {
   seats: 3,
 };
 
-// A rota como ela é gravada: o que a pessoa informou, sem os espaços das pontas, mais o que o
-// Service acrescenta. O id fica de fora: é o servidor que o inventa.
-const RECORD = {
+// A rota como ela é gravada: as colunas da tabela, em snake_case, com o que a pessoa informou,
+// sem os espaços das pontas, mais o motorista. O resto fica de fora: o id, o `status`, o
+// `closed_at` e o `created_at` é o banco que preenche, e o rateio fica vazio.
+const NEW_ROW = {
+  driver_id: 'motorista-42',
+  campus_id: 'guarapuava',
+  direction: 'from_campus',
+  neighborhood: 'Centro',
+  meeting_point: 'Frente da Padaria Central',
+  weekdays: [1, 3, 5],
+  departure_time: '07:30',
+  seats: 3,
+};
+
+// A linha gravada, como o banco a devolve: com o id que ele inventou, o que ele preencheu sozinho
+// e a hora com os segundos, que é como a coluna `time` volta.
+const CREATED_ROW: FixedRouteRow = {
+  id: 'rota-nova',
+  driver_id: 'motorista-42',
+  campus_id: 'guarapuava',
+  direction: 'from_campus',
+  neighborhood: 'Centro',
+  meeting_point: 'Frente da Padaria Central',
+  weekdays: [1, 3, 5],
+  departure_time: '07:30:00',
+  seats: 3,
+  suggested_fare_cents: null,
+  status: 'active',
+  closed_at: null,
+  created_at: '2026-11-25T10:00:00+00:00',
+};
+
+// A mesma rota como o Service a entrega: o modelo, em camelCase, com a hora sem os segundos
+// (architecture.md §5.1).
+const CREATED_ROUTE: FixedRoute = {
+  id: 'rota-nova',
   driverId: 'motorista-42',
   campusId: 'guarapuava',
   direction: 'from_campus',
@@ -67,10 +92,30 @@ const RECORD = {
   suggestedFareCents: null,
   status: 'active',
   closedAt: null,
-  createdAt: NOW,
+  createdAt: '2026-11-25T10:00:00+00:00',
 };
 
-// Uma rota ativa do mesmo motorista, já gravada, nos dias e no horário que o teste escolhe.
+// Uma rota ativa do mesmo motorista, já gravada, nos dias e no horário que o teste escolhe: a
+// linha como o banco a devolve...
+function activeRow(id: string, weekdays: number[], departureTime: string): FixedRouteRow {
+  return {
+    id,
+    driver_id: 'motorista-42',
+    campus_id: 'guarapuava',
+    direction: 'to_campus',
+    neighborhood: 'Santa Cruz',
+    meeting_point: 'Praça da Catedral',
+    weekdays,
+    departure_time: `${departureTime}:00`,
+    seats: 2,
+    suggested_fare_cents: null,
+    status: 'active',
+    closed_at: null,
+    created_at: '2026-11-20T10:00:00+00:00',
+  };
+}
+
+// ... e a mesma rota como o Service a entrega.
 function activeRoute(id: string, weekdays: number[], departureTime: string): FixedRoute {
   return {
     id,
@@ -85,7 +130,7 @@ function activeRoute(id: string, weekdays: number[], departureTime: string): Fix
     suggestedFareCents: null,
     status: 'active',
     closedAt: null,
-    createdAt: '2026-11-20T10:00:00.000Z',
+    createdAt: '2026-11-20T10:00:00+00:00',
   };
 }
 
@@ -104,7 +149,6 @@ describe('FixedRoutesService', () => {
   let httpTesting: HttpTestingController;
 
   beforeEach(() => {
-    vi.setSystemTime(NOW);
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });
@@ -113,10 +157,7 @@ describe('FixedRoutesService', () => {
   });
 
   // Nenhuma requisição pode sobrar sem ter sido conferida pelo teste.
-  afterEach(() => {
-    httpTesting.verify();
-    vi.useRealTimers();
-  });
+  afterEach(() => httpTesting.verify());
 
   // Publica a rota nova e guarda o que a publicação devolve.
   function publish(): { result: () => FixedRoutePublication | undefined; failure: () => unknown } {
@@ -129,53 +170,184 @@ describe('FixedRoutesService', () => {
     return { result: () => publication, failure: () => failure };
   }
 
-  // O teste faz o papel do json-server: responde à busca das rotas ativas do motorista.
-  function answerActiveRoutes(routes: FixedRoute[]): void {
-    httpTesting.expectOne({ method: 'GET', url: ACTIVE_ROUTES_URL }).flush(routes);
+  // O teste faz o papel do servidor: responde à busca das rotas ativas do motorista.
+  function answerActiveRoutes(rows: FixedRouteRow[]): void {
+    httpTesting.expectOne(isActiveRoutesSearch).flush(rows);
   }
 
   // As rotas ativas do motorista são as que "Minhas rotas" mostra (CA16) e as que a publicação
-  // confere antes de gravar (CA12). Quem filtra é o json-server.
-  it('busca as rotas ativas do motorista entregue', () => {
-    const routes = [activeRoute('rota-1', [1, 3, 5], '07:30'), activeRoute('rota-2', [2], '18:00')];
+  // confere antes de gravar (CA12). Quem filtra é o servidor: cada filtro vai na URL, com o
+  // operador `eq.` antes do valor. A ordem é pedida, porque o Postgres não garante nenhuma: a rota
+  // mais antiga vem primeiro.
+  it('busca as rotas ativas do motorista entregue, todas as colunas, da mais antiga para a mais nova', () => {
     let found: FixedRoute[] | undefined;
     fixedRoutes.findActiveByDriver('motorista-42').subscribe((result) => (found = result));
 
-    answerActiveRoutes(routes);
+    const request = httpTesting.expectOne(
+      (candidate) => candidate.method === 'GET' && candidate.url === FIXED_ROUTES_URL,
+    );
+    const { params } = request.request;
+    expect(params.keys().sort()).toEqual(['driver_id', 'order', 'select', 'status']);
+    expect(params.get('driver_id')).toBe('eq.motorista-42');
+    expect(params.get('status')).toBe('eq.active');
+    expect(params.get('select')).toBe('*');
+    expect(params.get('order')).toBe('created_at.asc');
 
-    expect(found).toEqual(routes);
+    request.flush([activeRow('rota-1', [1, 3, 5], '07:30'), activeRow('rota-2', [2], '18:00')]);
+
+    expect(found).toEqual([
+      activeRoute('rota-1', [1, 3, 5], '07:30'),
+      activeRoute('rota-2', [2], '18:00'),
+    ]);
   });
 
-  // CA9: a rota é gravada ativa, sem rateio (spec, "Fora de escopo") e sem encerramento, com o
-  // motorista que quem chama entrega: o Service não sabe de onde vem esse id. Antes, confere as
-  // rotas ativas desse motorista (CA12). O teste faz o papel do json-server, que devolve a rota
-  // gravada com o id que inventou.
-  it('grava a rota ativa do motorista entregue, sem os espaços das pontas, e devolve a rota publicada', () => {
+  // O mapeador (architecture.md §2.1): a linha da tabela, em snake_case, vira o modelo, em
+  // camelCase. A coluna `time` volta com os segundos ("07:30:00"), e as telas mostram a hora como
+  // ela chega: por isso o modelo leva só "07:30".
+  it('entrega cada rota como o modelo, em camelCase, com a hora de saída sem os segundos', () => {
+    let found: FixedRoute[] | undefined;
+    fixedRoutes.findActiveByDriver('motorista-42').subscribe((result) => (found = result));
+
+    answerActiveRoutes([CREATED_ROW]);
+
+    expect(found).toEqual([CREATED_ROUTE]);
+  });
+
+  // Busca a rota pelo id e guarda o que a busca devolve.
+  function findById(id: string): {
+    result: () => FixedRouteLookup | undefined;
+    failure: () => unknown;
+  } {
+    let lookup: FixedRouteLookup | undefined;
+    let failure: unknown;
+    fixedRoutes.findById(id).subscribe({
+      next: (result) => (lookup = result),
+      error: (reason: unknown) => (failure = reason),
+    });
+    return { result: () => lookup, failure: () => failure };
+  }
+
+  // CA13: a rota é achada pelo filtro do id, e o `Accept` pede um registro só: um objeto, em vez
+  // de uma lista com um item. A tela mostra o nome do campus, e a rota só guarda o id dele.
+  it('busca a rota pelo id, como um registro só, e a devolve com o campus dela', () => {
+    const lookup = findById('rota-nova');
+
+    const request = httpTesting.expectOne(isRouteById('rota-nova'));
+    const { params, headers } = request.request;
+    expect(params.keys().sort()).toEqual(['id', 'select']);
+    expect(params.get('select')).toBe('*');
+    expect(headers.get('Accept')).toBe(SINGLE_OBJECT);
+
+    request.flush(CREATED_ROW);
+    httpTesting.expectOne(isCampusesList).flush([CURITIBA, GUARAPUAVA]);
+
+    expect(lookup.result()).toEqual({
+      status: 'found',
+      route: CREATED_ROUTE,
+      campus: GUARAPUAVA,
+    });
+  });
+
+  // CA14: o PostgREST não responde 404 para a rota que não existe. Quando nenhuma linha atende ao
+  // pedido de um registro só, a resposta é 406, com o código `PGRST116`: é a rota que não existe e
+  // também a que a regra por linha (RLS) esconde, por ser de outra conta. E o id que não é um UUID
+  // nem chega a ser procurado: o Postgres o recusa com 400, código `22P02`. Para a tela, os dois
+  // casos são "não achei". O código vem no corpo da resposta.
+  it.each([
+    [
+      'nenhuma linha atende ao pedido (406, PGRST116)',
+      'rota-apagada',
+      { status: 406, statusText: 'Not Acceptable' },
+      {
+        code: 'PGRST116',
+        details: 'The result contains 0 rows',
+        hint: null,
+        message: 'Cannot coerce the result to a single JSON object',
+      },
+    ],
+    [
+      'o id não é um UUID (400, 22P02)',
+      'abc',
+      { status: 400, statusText: 'Bad Request' },
+      {
+        code: '22P02',
+        details: null,
+        hint: null,
+        message: 'invalid input syntax for type uuid: "abc"',
+      },
+    ],
+  ])('devolve a rota que não foi achada quando %s', (_, id, response, body) => {
+    const lookup = findById(id);
+
+    httpTesting.expectOne(isRouteById(id)).flush(body, response);
+
+    httpTesting.expectNone(isCampusesList);
+    expect(lookup.failure()).toBeUndefined();
+    expect(lookup.result()).toEqual({ status: 'not-found' });
+  });
+
+  // CA14: qualquer outra falha é a busca que falhou, e nunca o erro técnico (architecture.md
+  // §2.1). O que decide é o código do corpo, e não o número da resposta: um 400 por outro motivo
+  // (aqui, um filtro que o PostgREST não entendeu) não é "não achei".
+  it.each([
+    ...FAILURES,
+    [
+      'com um 400 que não é do id',
+      (request: TestRequest) =>
+        request.flush(
+          { code: 'PGRST100', details: null, hint: null, message: 'failed to parse filter' },
+          { status: 400, statusText: 'Bad Request' },
+        ),
+    ],
+  ] as [string, (request: TestRequest) => void][])(
+    'devolve a busca da rota que falhou, sem o erro técnico, quando ela fica %s',
+    (_, fail) => {
+      const lookup = findById('rota-nova');
+
+      fail(httpTesting.expectOne(isRouteById('rota-nova')));
+
+      httpTesting.expectNone(isCampusesList);
+      expect(lookup.failure()).toBeUndefined();
+      expect(lookup.result()).toEqual({ status: 'failed' });
+    },
+  );
+
+  // CA9: a rota é gravada com o motorista que quem chama entrega: o Service não sabe de onde vem
+  // esse id. Só vão as colunas que a pessoa informou e o motorista: o `toEqual` recusa qualquer
+  // campo a mais, e o banco preenche o id, o `status` (ativa), o `closed_at` e o `created_at`.
+  // Antes, confere as rotas ativas desse motorista (CA12). O `Prefer` pede a linha gravada de
+  // volta (sem ele, a resposta vem vazia, e o app ficaria sem o id da rota nova), e o `Accept`, um
+  // objeto só. O teste faz o papel do banco.
+  it('grava a rota do motorista entregue, em snake_case e sem os espaços das pontas, e devolve a rota publicada', () => {
     const publication = publish();
 
     answerActiveRoutes([]);
     const request = httpTesting.expectOne({ method: 'POST', url: FIXED_ROUTES_URL });
-    expect(request.request.body).toEqual(RECORD);
+    expect(request.request.body).toEqual(NEW_ROW);
+    expect(request.request.headers.get('Prefer')).toBe('return=representation');
+    expect(request.request.headers.get('Accept')).toBe(SINGLE_OBJECT);
 
-    request.flush({ id: 'rota-nova', ...RECORD });
+    request.flush(CREATED_ROW, { status: 201, statusText: 'Created' });
 
-    expect(publication.result()).toEqual({
-      status: 'published',
-      route: { id: 'rota-nova', ...RECORD },
-    });
+    expect(publication.result()).toEqual({ status: 'published', route: CREATED_ROUTE });
   });
 
   // CA12: a conferência vem antes da gravação. A rota que coincide com outra ativa do mesmo
   // motorista não é gravada, e a publicação devolve a rota que conflita, para a tela mostrar os
   // dados dela.
   it('não grava a rota que coincide com outra rota ativa do motorista e devolve a rota que conflita', () => {
-    const conflicting = activeRoute('rota-ativa', [3], '08:15');
     const publication = publish();
 
-    answerActiveRoutes([activeRoute('outros-dias', [2, 4], '07:30'), conflicting]);
+    answerActiveRoutes([
+      activeRow('outros-dias', [2, 4], '07:30'),
+      activeRow('rota-ativa', [3], '08:15'),
+    ]);
 
     httpTesting.expectNone({ method: 'POST', url: FIXED_ROUTES_URL });
-    expect(publication.result()).toEqual({ status: 'conflict', route: conflicting });
+    expect(publication.result()).toEqual({
+      status: 'conflict',
+      route: activeRoute('rota-ativa', [3], '08:15'),
+    });
   });
 
   // CA9 e CA12: a rota ativa que não coincide não impede a gravação.
@@ -183,12 +355,10 @@ describe('FixedRoutesService', () => {
     const publication = publish();
 
     answerActiveRoutes([
-      activeRoute('outros-dias', [2, 4], '07:30'),
-      activeRoute('cedo', [1], '06:30'),
+      activeRow('outros-dias', [2, 4], '07:30'),
+      activeRow('cedo', [1], '06:30'),
     ]);
-    httpTesting
-      .expectOne({ method: 'POST', url: FIXED_ROUTES_URL })
-      .flush({ id: 'rota-nova', ...RECORD });
+    httpTesting.expectOne({ method: 'POST', url: FIXED_ROUTES_URL }).flush(CREATED_ROW);
 
     expect(publication.result()?.status).toBe('published');
   });
@@ -200,7 +370,7 @@ describe('FixedRoutesService', () => {
     (_, fail) => {
       const publication = publish();
 
-      fail(httpTesting.expectOne({ method: 'GET', url: ACTIVE_ROUTES_URL }));
+      fail(httpTesting.expectOne(isActiveRoutesSearch));
 
       httpTesting.expectNone({ method: 'POST', url: FIXED_ROUTES_URL });
       expect(publication.failure()).toBeUndefined();
@@ -241,18 +411,22 @@ describe('FixedRoutesService', () => {
   // CA16: o cartão mostra o sentido com o nome do campus, e a rota só guarda o id dele. Os cartões
   // ficam na ordem em que o servidor devolve as rotas.
   it('devolve as rotas ativas do motorista entregue, cada uma com o campus dela, na ordem do servidor', () => {
-    const toGuarapuava = activeRoute('rota-guarapuava', [1, 3, 5], '07:30');
-    const toCuritiba = { ...activeRoute('rota-curitiba', [2, 4], '18:00'), campusId: 'curitiba' };
     const lookup = lookupActiveRoutes();
 
-    httpTesting.expectOne(isActiveRoutesSearch).flush([toCuritiba, toGuarapuava]);
-    httpTesting.expectOne({ method: 'GET', url: CAMPUSES_URL }).flush([GUARAPUAVA, CURITIBA]);
+    answerActiveRoutes([
+      { ...activeRow('rota-curitiba', [2, 4], '18:00'), campus_id: 'curitiba' },
+      activeRow('rota-guarapuava', [1, 3, 5], '07:30'),
+    ]);
+    httpTesting.expectOne(isCampusesList).flush([GUARAPUAVA, CURITIBA]);
 
     expect(lookup.result()).toEqual({
       status: 'found',
       routes: [
-        { route: toCuritiba, campus: CURITIBA },
-        { route: toGuarapuava, campus: GUARAPUAVA },
+        {
+          route: { ...activeRoute('rota-curitiba', [2, 4], '18:00'), campusId: 'curitiba' },
+          campus: CURITIBA,
+        },
+        { route: activeRoute('rota-guarapuava', [1, 3, 5], '07:30'), campus: GUARAPUAVA },
       ],
     });
   });
@@ -267,7 +441,7 @@ describe('FixedRoutesService', () => {
 
       fail(httpTesting.expectOne(isActiveRoutesSearch));
 
-      httpTesting.expectNone({ method: 'GET', url: CAMPUSES_URL });
+      httpTesting.expectNone(isCampusesList);
       expect(lookup.failure()).toBeUndefined();
       expect(lookup.result()).toEqual({ status: 'failed' });
     },
@@ -279,26 +453,24 @@ describe('FixedRoutesService', () => {
     (_, fail) => {
       const lookup = lookupActiveRoutes();
 
-      httpTesting.expectOne(isActiveRoutesSearch).flush([activeRoute('rota-1', [1], '07:30')]);
-      fail(httpTesting.expectOne({ method: 'GET', url: CAMPUSES_URL }));
+      answerActiveRoutes([activeRow('rota-1', [1], '07:30')]);
+      fail(httpTesting.expectOne(isCampusesList));
 
       expect(lookup.failure()).toBeUndefined();
       expect(lookup.result()).toEqual({ status: 'failed' });
     },
   );
 
-  // O campus que não está na lista é dado quebrado, que a chave estrangeira da E3 impede
+  // O campus que não está na lista é dado quebrado, que a chave estrangeira da tabela impede
   // (architecture.md §5.2): como no `findById`, para a tela a busca falhou.
   it('devolve a busca das minhas rotas que falhou quando o campus de uma rota não existe', () => {
     const lookup = lookupActiveRoutes();
 
-    httpTesting
-      .expectOne(isActiveRoutesSearch)
-      .flush([
-        activeRoute('rota-1', [1], '07:30'),
-        { ...activeRoute('rota-2', [2], '07:30'), campusId: 'campus-apagado' },
-      ]);
-    httpTesting.expectOne({ method: 'GET', url: CAMPUSES_URL }).flush([GUARAPUAVA, CURITIBA]);
+    answerActiveRoutes([
+      activeRow('rota-1', [1], '07:30'),
+      { ...activeRow('rota-2', [2], '07:30'), campus_id: 'campus-apagado' },
+    ]);
+    httpTesting.expectOne(isCampusesList).flush([GUARAPUAVA, CURITIBA]);
 
     expect(lookup.result()).toEqual({ status: 'failed' });
   });
