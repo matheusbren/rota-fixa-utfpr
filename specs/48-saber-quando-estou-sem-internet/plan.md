@@ -118,7 +118,7 @@ rodada 2 da Tarefa 5.
     (`.ts`, `.html` e `.spec.ts` de cada).
   - Não mexe em: `features/auth/` e `features/driver/route-form/`.
 
-- [ ] **Tarefa 5 — Conferir o app sem internet no build de produção**
+- [x] **Tarefa 5 — Conferir o app sem internet no build de produção**
   - Cobre: CA9
   - Teste primeiro: o CA9 não tem teste automatizado, porque o service worker não roda nos
     testes nem no `ng serve`. A prova é a conferência registrada em
