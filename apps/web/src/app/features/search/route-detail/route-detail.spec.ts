@@ -417,8 +417,9 @@ describe('RouteDetail', () => {
 
   // US11, CA17: "Tentar de novo" refaz a navegação para o endereço em que a pessoa já está, e o
   // roteador troca a entrada atual do histórico em vez de criar outra. Depois de dois toques, um
-  // "Voltar" do navegador leva à tela de antes (aqui, a de entrar), e não à mesma tela da rota.
-  it('não põe endereço novo no histórico a cada "Tentar de novo": o "Voltar" leva à tela de antes', async () => {
+  // "Voltar" do navegador leva ao endereço de antes (aqui, o da tela de entrar), e não ao mesmo
+  // endereço da rota.
+  it('não põe endereço novo no histórico a cada "Tentar de novo": o "Voltar" leva ao endereço de antes', async () => {
     const offline = () =>
       answerRoute(ROUTE_ID, (request) => request.error(new ProgressEvent('error')));
     harness = await RouterTestingHarness.create('/entrar');

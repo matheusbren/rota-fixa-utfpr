@@ -265,10 +265,10 @@ describe('FixedRoutesService', () => {
     httpTesting.expectOne(isActiveRoutesSearch).flush(rows);
   }
 
-  // As rotas ativas do motorista são as que "Minhas rotas" mostra (CA16) e as que a publicação
-  // confere antes de gravar (CA12). Quem filtra é o servidor: cada filtro vai na URL, com o
-  // operador `eq.` antes do valor. A ordem é pedida, porque o Postgres não garante nenhuma: a rota
-  // mais antiga vem primeiro.
+  // US11, CA1. As rotas ativas do motorista são as que "Minhas rotas" mostra (US04, CA16) e as que
+  // a publicação confere antes de gravar (US04, CA12). Quem filtra é o servidor: cada filtro vai na
+  // URL, com o operador `eq.` antes do valor. A ordem é pedida, porque o Postgres não garante
+  // nenhuma: a rota mais antiga vem primeiro.
   it('busca as rotas ativas do motorista entregue, todas as colunas, da mais antiga para a mais nova', () => {
     let found: FixedRoute[] | undefined;
     fixedRoutes.findActiveByDriver('motorista-42').subscribe((result) => (found = result));
@@ -291,9 +291,9 @@ describe('FixedRoutesService', () => {
     ]);
   });
 
-  // O mapeador (architecture.md §2.1): a linha da tabela, em snake_case, vira o modelo, em
-  // camelCase. A coluna `time` volta com os segundos ("07:30:00"), e as telas mostram a hora como
-  // ela chega: por isso o modelo leva só "07:30".
+  // US11, CA1. O mapeador (architecture.md §2.1): a linha da tabela, em snake_case, vira o
+  // modelo, em camelCase. A coluna `time` volta com os segundos ("07:30:00"), e as telas mostram a
+  // hora como ela chega: por isso o modelo leva só "07:30".
   it('entrega cada rota como o modelo, em camelCase, com a hora de saída sem os segundos', () => {
     let found: FixedRoute[] | undefined;
     fixedRoutes.findActiveByDriver('motorista-42').subscribe((result) => (found = result));
@@ -317,8 +317,9 @@ describe('FixedRoutesService', () => {
     return { result: () => lookup, failure: () => failure };
   }
 
-  // CA13: a rota é achada pelo filtro do id, e o `Accept` pede um registro só: um objeto, em vez
-  // de uma lista com um item. A tela mostra o nome do campus, e a rota só guarda o id dele.
+  // US04, CA13, e US11, CA1: a rota é achada pelo filtro do id, e o `Accept` pede um registro só:
+  // um objeto, em vez de uma lista com um item. A tela mostra o nome do campus, e a rota só guarda
+  // o id dele.
   it('busca a rota pelo id, como um registro só, e a devolve com o campus dela', () => {
     const lookup = findById('rota-nova');
 
@@ -367,11 +368,11 @@ describe('FixedRoutesService', () => {
     });
   });
 
-  // CA14: o PostgREST não responde 404 para a rota que não existe. Quando nenhuma linha atende ao
-  // pedido de um registro só, a resposta é 406, com o código `PGRST116`: é a rota que não existe e
-  // também a que a regra por linha (RLS) esconde, por ser de outra conta. E o id que não é um UUID
-  // nem chega a ser procurado: o Postgres o recusa com 400, código `22P02`. Para a tela, os dois
-  // casos são "não achei". O código vem no corpo da resposta.
+  // US04, CA14, e US11, CA1: o PostgREST não responde 404 para a rota que não existe. Quando
+  // nenhuma linha atende ao pedido de um registro só, a resposta é 406, com o código `PGRST116`: é
+  // a rota que não existe e também a que a regra por linha (RLS) esconde, por ser de outra conta. E
+  // o id que não é um UUID nem chega a ser procurado: o Postgres o recusa com 400, código `22P02`.
+  // Para a tela, os dois casos são "não achei". O código vem no corpo da resposta.
   it.each([
     [
       'nenhuma linha atende ao pedido (406, PGRST116)',
@@ -405,9 +406,9 @@ describe('FixedRoutesService', () => {
     expect(lookup.result()).toEqual({ status: 'not-found' });
   });
 
-  // CA14: qualquer outra falha é a busca que falhou, e nunca o erro técnico (architecture.md
-  // §2.1). O que decide é o código do corpo, e não o número da resposta: um 400 por outro motivo
-  // (aqui, um filtro que o PostgREST não entendeu) não é "não achei".
+  // US04, CA14, e US11, CA1: qualquer outra falha é a busca que falhou, e nunca o erro técnico
+  // (architecture.md §2.1). O que decide é o código do corpo, e não o número da resposta: um 400
+  // por outro motivo (aqui, um filtro que o PostgREST não entendeu) não é "não achei".
   it.each([
     ...FAILURES,
     [
@@ -431,12 +432,12 @@ describe('FixedRoutesService', () => {
     },
   );
 
-  // CA9: a rota é gravada com o motorista que quem chama entrega: o Service não sabe de onde vem
-  // esse id. Só vão as colunas que a pessoa informou e o motorista: o `toEqual` recusa qualquer
-  // campo a mais, e o banco preenche o id, o `status` (ativa), o `closed_at` e o `created_at`.
-  // Antes, confere as rotas ativas desse motorista (CA12). O `Prefer` pede a linha gravada de
-  // volta (sem ele, a resposta vem vazia, e o app ficaria sem o id da rota nova), e o `Accept`, um
-  // objeto só. O teste faz o papel do banco.
+  // US04, CA9, e US11, CA1: a rota é gravada com o motorista que quem chama entrega: o Service não
+  // sabe de onde vem esse id. Só vão as colunas que a pessoa informou e o motorista: o `toEqual`
+  // recusa qualquer campo a mais, e o banco preenche o id, o `status` (ativa), o `closed_at` e o
+  // `created_at`. Antes, confere as rotas ativas desse motorista (CA12). O `Prefer` pede a linha
+  // gravada de volta (sem ele, a resposta vem vazia, e o app ficaria sem o id da rota nova), e o
+  // `Accept`, um objeto só. O teste faz o papel do banco.
   it('grava a rota do motorista entregue, em snake_case e sem os espaços das pontas, e devolve a rota publicada', () => {
     const publication = publish();
 

@@ -118,6 +118,34 @@ describe('App', () => {
     },
   );
 
+  // US11, CA14: "Voltar ao início" leva à raiz, que leva quem entrou a "Minhas rotas" e quem não
+  // entrou à tela de entrar. O teste toca no botão, como a pessoa faz.
+  it.each<[string, string, string, Provider[]]>([
+    ['sem sessão', '/entrar?voltar=%2Fminhas-rotas', 'Entrar', []],
+    [
+      'com sessão',
+      '/minhas-rotas',
+      'Minhas rotas',
+      provideFakeSupabase({ session: fakeSession('conta-da-ana') }),
+    ],
+  ])(
+    '%s, "Voltar ao início" na página não encontrada leva a %s',
+    async (_, destination, title, providers) => {
+      setUp(...providers);
+      await open('/endereco-que-nao-existe');
+
+      const back = Array.from(page.querySelectorAll<HTMLAnchorElement>('main a')).find(
+        (element) => element.textContent?.trim() === 'Voltar ao início',
+      );
+      expect(back).toBeDefined();
+      back?.click();
+      await fixture.whenStable();
+
+      expect(router.url).toBe(destination);
+      expect(heading()).toBe(title);
+    },
+  );
+
   // US02, CA9: quem não entrou e abre uma tela que pede conta entra primeiro e chega na tela que
   // tinha pedido.
   it('sem sessão, leva /minhas-rotas/nova para /entrar e, depois de entrar, de volta a ela', async () => {

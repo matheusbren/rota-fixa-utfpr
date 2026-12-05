@@ -613,7 +613,7 @@ depois da troca da Tarefa 1.
       religando a rede, o botão traz os dados;
     - `npm test`, `npm run lint` e `npm run build` passam.
 
-- [ ] **Tarefa 6 — Provar com duas contas e fazer a faxina** _(Matheus; a prova quem faz é
+- [x] **Tarefa 6 — Provar com duas contas e fazer a faxina** _(Matheus; a prova quem faz é
       ele)_
   - Depende de: todas.
   - Cobre: CA3, CA4 (a prova das duas contas), e a faxina, que não muda comportamento.
@@ -647,7 +647,7 @@ depois da troca da Tarefa 1.
        depois de `/rotas/` e antes do `?`.
     2. Sair, criar a conta B em "Criar conta", com outro e-mail da UTFPR, e entrar com ela.
     3. Em "Minhas rotas", a lista da conta B está vazia.
-    4. Abrir `/rotas/` seguido do id copiado: aparece "Não achamos esta rota".
+    4. Abrir `/rotas/` seguido do id copiado: aparece a página não encontrada (CA17).
     5. Abrir `/minhas-rotas/` seguido do id e de `/editar`: aparece a página não encontrada.
     6. Ainda como conta B, chamar a API direto, pelo Console do navegador (F12), contra a rota
        da conta A. Cada chamada vai para `<apiUrl>/fixed_routes`, com os cabeçalhos `apikey`,

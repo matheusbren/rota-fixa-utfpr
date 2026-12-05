@@ -4,6 +4,10 @@
 -- (SQL Editor → New query → colar o bloco inteiro → Run). O `begin` e o `commit` fazem tudo
 -- valer junto: se uma linha der erro, nada fica pela metade.
 --
+-- Roda uma vez só, no projeto novo: numa segunda vez, o `create table` e o `create policy` dão
+-- erro porque já existem, e nada muda. O `on conflict (id) do nothing` dos câmpus não quer dizer
+-- que o arquivo roda de novo.
+--
 -- Os nomes são os do docs/architecture.md §5.1 e §5.2: tabela e coluna em snake_case. O app
 -- traduz para o camelCase do modelo só no mapeador de cada Service (§2.1).
 
@@ -53,7 +57,7 @@ revoke all on table public.campuses, public.fixed_routes from anon, authenticate
 grant select on table public.campuses to anon, authenticated;
 
 -- O visitante (anon) pode consultar fixed_routes, mas nenhuma regra abaixo o deixa ver linha
--- alguma: ele recebe lista vazia, e a tela mostra "Não achamos esta rota" em vez de erro.
+-- alguma: ele recebe lista vazia, e o app mostra a página não encontrada em vez de erro.
 grant select on table public.fixed_routes to anon, authenticated;
 grant insert, update, delete on table public.fixed_routes to authenticated;
 
@@ -90,7 +94,7 @@ create policy fixed_routes_delete_own on public.fixed_routes
   for delete to authenticated
   using ((select auth.uid()) = driver_id);
 
--- ───────────────── 4. Os 13 câmpus (do db.json) ─────────────────
+-- ──────────── 4. Os 13 câmpus (os mesmos do db.json do MVP) ────────────
 
 insert into public.campuses (id, name, city) values
   ('apucarana',         'Apucarana',         'Apucarana'),

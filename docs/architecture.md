@@ -1,7 +1,7 @@
 # 🛠️ Architecture / SSD
 
 **Projeto:** Rota Fixa UTFPR
-**Versão:** 1.5.1
+**Versão:** 1.6.0
 **Última atualização:** 05/12/2026
 
 > 🤖 **O `prd.md` responde _o quê_ o produto faz. Este responde _onde as coisas
@@ -156,9 +156,10 @@
     nas tabelas do Supabase, coloca também o `apikey` (a chave publicável),
     **sempre**, com ou sem sessão: quem entrou vai com os dois cabeçalhos e é
     o papel `authenticated` no banco; o visitante vai só com o `apikey`, sem
-    `Authorization`, e é o papel `anon`. Só ele conhece a chave: nenhum
-    Service a escreve. Na E2 não existia: não teria nada a acrescentar, e
-    criá-lo vazio seria uma indireção sem ganho. Duas regras dele:
+    `Authorization`, e é o papel `anon`. Nenhum Service escreve a chave:
+    além dele, só o `supabase.ts` a lê, para criar o cliente do SDK. Na E2
+    não existia: não teria nada a acrescentar, e criá-lo vazio seria uma
+    indireção sem ganho. Duas regras dele:
     - **O endereço é o `apiUrl` seguido de `/`**, como os Services o montam
       (`${environment.apiUrl}/fixed_routes`). Sem a barra, um endereço que só
       começa com as mesmas letras (`…/rest/v11/fixed_routes`), e que não é o
@@ -179,8 +180,9 @@
     segunda navegação daqui disputaria com a dela. Ele **não substitui o
     Service**: o Service continua convertendo a falha no resultado que a tela
     espera (`failed`, `not-found`), como o `AuthService` faz no cadastro
-    (US01), e a tela continua dizendo o que não deu certo e o que fazer. Ele
-    confere o endereço pela mesma regra da barra do `authInterceptor`.
+    (US01), e a tela continua dizendo o que não deu certo e o que fazer. Os
+    dois interceptors conferem o endereço pela mesma regra da barra, que mora
+    num arquivo só, o `core/http/is-api-request.ts`.
   - **API pública de terceiros** (o ViaCEP da US04): a falha dela não é erro
     da tela inteira, é de um campo só. Por isso o Service devolve o erro, e
     quem chama o traduz em aviso no próprio campo, sem travar o resto do
@@ -324,6 +326,7 @@ etiqueta 4 px (`--radius-selector`); borda de 1 px e `--depth: 0` (sem sombra).
 ├── README.md              # a vitrine, na estrutura exigida pela ficha
 ├── docs/                  # prd.md, este arquivo, design-tokens.md, checklist.md e guias
 ├── specs/                 # uma pasta por história implementada
+├── supabase/              # schema.sql: as tabelas, as regras por linha (RLS) e os câmpus
 ├── package.json           # a raiz do workspace: scripts de orquestração (§3.1)
 └── apps/
     ├── web/               # o app Angular — package.json próprio
@@ -336,6 +339,11 @@ etiqueta 4 px (`--radius-selector`); borda de 1 px e `--depth: 0` (sem sombra).
 > uma API própria fizer sentido. **`apps/api/` nasce vazia, e continua vazia** — o
 > setup não gera backend nenhum; ela só guarda o lugar (e o `db.json` do
 > json-server, se o documento assim declarar).
+
+> 📌 **A pasta `supabase/`.** O SQL do banco e as regras por linha (§5.2.1)
+> moram no `supabase/schema.sql`, que roda uma vez só, colado no SQL Editor do
+> painel. O banco não lê o arquivo: ele é a cópia versionada do que foi
+> colado, e quem muda o banco muda também o arquivo.
 
 ### 📦 3.1. A raiz do monorepo (npm workspaces)
 
@@ -377,7 +385,7 @@ apps/web/src/
     │   ├── data/        # Services de dados + mapeadores (§2.1)
     │   ├── auth/        # AuthService, authGuard, guestGuard, adminGuard
     │   ├── http/        # authInterceptor, errorInterceptor
-    │   └── layout/      # casca do app: app-shell, top-bar, side-nav, footer, offline-page
+    │   └── layout/      # casca do app: app-shell, top-bar, side-nav, footer, offline-page, not-found
     ├── shared/          # caixa de ferramentas — não conhece domínio
     │   ├── ui/          # componentes burros (só input()/output())
     │   ├── pipes/       # weekdays, fare, first-name
@@ -411,7 +419,7 @@ são os do mapa.
 
 | Onde mora           | Componentes (`app-…`)                                                                                                                                    | Por quê                                                                                                                                                                                             |
 | :------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `core/layout/`      | `app-shell` (o seletor já é `app-shell`), `top-bar`, `side-nav`, `footer`, `offline-page`                                                                | Moldura do app: uma instância, presente em quase toda tela                                                                                                                                          |
+| `core/layout/`      | `app-shell` (o seletor já é `app-shell`), `top-bar`, `side-nav`, `footer`, `offline-page`, `not-found`                                                   | Moldura do app: uma instância, presente em quase toda tela                                                                                                                                          |
 | `shared/ui/`        | `route-plate`, `weekday-strip`, `weekday-picker`, `segmented-control`, `seat-meter`, `status-tag`, `trip-list`, `form-field`, `banner`, `offline-banner` | Aparecem em dois ou mais domínios (ex.: `route-plate` na busca, no detalhe e em minhas rotas) ou não conhecem domínio nenhum (ex.: `segmented-control`, que recebe as opções e devolve a escolhida) |
 | `features/auth/`    | `sign-in`, `sign-up`, `resend-verification`, `brand-hero`                                                                                                | Só existem antes de entrar (a caixa de reenvio do e-mail de verificação está só na tela de entrar, US02)                                                                                            |
 | `features/agenda/`  | `agenda`, `week-board`, `trip-card`, `release-seat-dialog`                                                                                               | Só na agenda (o `week-board` é a agenda no desktop largo)                                                                                                                                           |
@@ -473,24 +481,24 @@ na US04).
 **Mapa inicial** — as telas do protótipo viram rotas. Toda rota de feature é
 carregada só quando a pessoa entra nela (`loadChildren` / `loadComponent`).
 
-| URL                             | Tela (`app-…`)  | Feature       | Acesso                                                                                                             | Resolver              |
-| :------------------------------ | :-------------- | :------------ | :----------------------------------------------------------------------------------------------------------------- | :-------------------- |
-| `/`                             | —               | —             | redireciona para `/minhas-rotas` até a agenda existir (US08); depois, para `/agenda`                               | —                     |
-| `/entrar`                       | `sign-in`       | `auth`        | `guestGuard`                                                                                                       | —                     |
-| `/criar-conta`                  | `sign-up`       | `auth`        | `guestGuard`                                                                                                       | —                     |
-| `/agenda`                       | `agenda`        | `agenda`      | `authGuard`                                                                                                        | —                     |
-| `/rotas`                        | `route-search`  | `search`      | público (visitante vê sem dado pessoal — RN17)                                                                     | —                     |
-| `/rotas/:routeId`               | `route-detail`  | `search`      | público, com as partes pessoais só para quem tem vaga                                                              | `routeDetailResolver` |
-| `/minhas-rotas`                 | `my-routes`     | `driver`      | `authGuard`                                                                                                        | —                     |
-| `/minhas-rotas/nova`            | `route-form`    | `driver`      | `authGuard` (sem veículo, a tela convida a cadastrar — US03)                                                       | —                     |
-| `/minhas-rotas/:routeId/editar` | `route-form`    | `driver`      | `authGuard` + dono da rota                                                                                         | `fixedRouteResolver`  |
-| `/viagens/:tripId/embarque`     | `trip-boarding` | `driver`      | `authGuard` + motorista da viagem                                                                                  | `tripResolver`        |
-| `/perfil`                       | `profile`       | `profile`     | `authGuard`                                                                                                        | —                     |
-| `/perfil/:userId`               | `profile`       | `profile`     | `authGuard`                                                                                                        | —                     |
-| `/moderacao`                    | — (US19)        | `moderation`  | `authGuard` + `adminGuard`                                                                                         | —                     |
-| `/sem-conexao`                  | `offline-page`  | `core/layout` | público                                                                                                            | —                     |
-| `/nao-encontrada`               | `not-found`     | `core/layout` | público (é para onde o `fixedRouteResolver` manda a rota que não existe ou não é de quem entrou)                   | —                     |
-| `**`                            | `not-found`     | `core/layout` | público: o endereço que nenhuma rota reconheceu abre a página não encontrada, dentro da casca, e continua na barra | —                     |
+| URL                             | Tela (`app-…`)  | Feature       | Acesso                                                                                                                                                                              | Resolver              |
+| :------------------------------ | :-------------- | :------------ | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------- |
+| `/`                             | —               | —             | redireciona para `/minhas-rotas` até a agenda existir (US08); depois, para `/agenda`                                                                                                | —                     |
+| `/entrar`                       | `sign-in`       | `auth`        | `guestGuard`                                                                                                                                                                        | —                     |
+| `/criar-conta`                  | `sign-up`       | `auth`        | `guestGuard`                                                                                                                                                                        | —                     |
+| `/agenda`                       | `agenda`        | `agenda`      | `authGuard`                                                                                                                                                                         | —                     |
+| `/rotas`                        | `route-search`  | `search`      | público (visitante vê sem dado pessoal — RN17)                                                                                                                                      | —                     |
+| `/rotas/:routeId`               | `route-detail`  | `search`      | público, com as partes pessoais só para quem tem vaga                                                                                                                               | `routeDetailResolver` |
+| `/minhas-rotas`                 | `my-routes`     | `driver`      | `authGuard`                                                                                                                                                                         | —                     |
+| `/minhas-rotas/nova`            | `route-form`    | `driver`      | `authGuard` (sem veículo, a tela convida a cadastrar — US03)                                                                                                                        | —                     |
+| `/minhas-rotas/:routeId/editar` | `route-form`    | `driver`      | `authGuard` + dono da rota                                                                                                                                                          | `fixedRouteResolver`  |
+| `/viagens/:tripId/embarque`     | `trip-boarding` | `driver`      | `authGuard` + motorista da viagem                                                                                                                                                   | `tripResolver`        |
+| `/perfil`                       | `profile`       | `profile`     | `authGuard`                                                                                                                                                                         | —                     |
+| `/perfil/:userId`               | `profile`       | `profile`     | `authGuard`                                                                                                                                                                         | —                     |
+| `/moderacao`                    | — (US19)        | `moderation`  | `authGuard` + `adminGuard`                                                                                                                                                          | —                     |
+| `/sem-conexao`                  | `offline-page`  | `core/layout` | público                                                                                                                                                                             | —                     |
+| `/nao-encontrada`               | `not-found`     | `core/layout` | público: é para onde o `fixedRouteResolver` e o `routeDetailResolver` mandam a rota que não existe ou que a pessoa não pode ler (o primeiro, também a de outra conta e a encerrada) | —                     |
+| `**`                            | `not-found`     | `core/layout` | público: o endereço que nenhuma rota reconheceu abre a página não encontrada, dentro da casca, e continua na barra                                                                  | —                     |
 
 **Guards e resolvers** — funções (`CanActivateFn`, `ResolveFn`), nunca
 classes (ID19), em `core/auth/` e ao lado da feature que os usa:
@@ -516,9 +524,11 @@ classes (ID19), em `core/auth/` e ao lado da feature que os usa:
   pedir conta (`/agenda`, `/perfil`) põe o `authGuard` ali, e não em
   `canMatch` nem em `canActivateChild`, que a casca não enxerga.
 - `adminGuard`: só o papel administrador passa (US19).
-- "Dono da rota" e "motorista da viagem" são guards da feature `driver`.
-  **Guard é conforto de navegação, não segurança:** a regra de verdade é a
-  RLS do Supabase na E3 (PRD §3, coluna "Não pode").
+- "Dono da rota" não é guard: a conferência mora no `fixedRouteResolver`, que
+  já busca a rota para a tela de editar abrir (US11). "Motorista da viagem"
+  ainda não existe: a spec do embarque decide onde a conferência mora. **Guard e
+  resolver são conforto de navegação, não segurança:** a regra de verdade é a
+  RLS do Supabase (PRD §3, coluna "Não pode").
 - Resolver só nas telas que precisam do dado para abrir (a tela da rota, a
   edição da rota e o embarque): ele busca o dado pelo Service antes da tela
   abrir; se o registro não existe ou a pessoa não pode lê-lo (a RLS o
@@ -863,11 +873,13 @@ UTFPR`, plano gratuito, região **South America (São Paulo)**, a mais perto
 > implementada** — a spec é que define rota e contrato. Aqui fica só o mapa de
 > quem já existe.
 
-| Domínio  | Rota                                   | Guard                                                                | Dados (service)                                                                                                                           | US         |
-| :------- | :------------------------------------- | :------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------- | :--------- |
-| `auth`   | `/entrar` e `/criar-conta`             | `guestGuard`                                                         | `AuthService` → Supabase Auth (pelo SDK; nada vai para a coleção `users` do `db.json`)                                                    | US01, US02 |
-| `driver` | `/minhas-rotas` e `/minhas-rotas/nova` | `authGuard`                                                          | `FixedRoutesService` (`/fixed_routes`), `CampusesService` (`/campuses`), `PostalCodeService` (ViaCEP), `AuthService` (a pessoa da sessão) | US04       |
-| `search` | `/rotas/:routeId`                      | — (o motorista chega pelo envio do formulário ou por "Minhas rotas") | `FixedRoutesService`, `CampusesService`                                                                                                   | US04       |
+| Domínio  | Rota                                   | Guard                                                            | Dados (service)                                                                                                                           | US         |
+| :------- | :------------------------------------- | :--------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------- | :--------- |
+| `auth`   | `/entrar` e `/criar-conta`             | `guestGuard`                                                     | `AuthService` → Supabase Auth (pelo SDK)                                                                                                  | US01, US02 |
+| `driver` | `/minhas-rotas` e `/minhas-rotas/nova` | `authGuard`                                                      | `FixedRoutesService` (`/fixed_routes`), `CampusesService` (`/campuses`), `PostalCodeService` (ViaCEP), `AuthService` (a pessoa da sessão) | US04       |
+| `search` | `/rotas/:routeId`                      | — (público; o `routeDetailResolver` busca a rota antes de abrir) | `FixedRoutesService`, `CampusesService`                                                                                                   | US04, US11 |
+| `driver` | `/minhas-rotas/:routeId/editar`        | `authGuard` + `fixedRouteResolver` (dono da rota e rota ativa)   | `FixedRoutesService` (`/fixed_routes`, com `PUT`, `PATCH` e `DELETE`), `CampusesService` (`/campuses`), `AuthService` (quem entrou)       | US11       |
+| `layout` | `/nao-encontrada` e `**`               | —                                                                | — (a página não encontrada não busca dado)                                                                                                | US11       |
 
 ---
 
@@ -889,6 +901,7 @@ UTFPR`, plano gratuito, região **South America (São Paulo)**, a mais perto
 | 03/12/2026 | 1.4.2  | US02 (#2), Tarefa 10, pendências da auditoria final: o `app.config.ts` registra o `authInterceptor` desde a Atividade 14, e o pacote inicial tem 609 kB (§2); o SDK do Supabase é importado só em `core/auth/`, e o `AuthService` é a única classe que o chama (§2.1); os dois guards esperam a sessão guardada ser lida (`whenReady()`) antes de decidir (§4)                                                                                                                                                                                                                              |
 | 04/12/2026 | 1.5.0  | Atividade 15, US11 (#8), Tarefa 1, antes do código: o `authInterceptor` põe o `apikey` em toda requisição ao `apiUrl`, com ou sem sessão, e o `errorInterceptor` avisa a causa numa faixa da casca e encerra a sessão no 401, sem substituir o `failed` dos Services (§2.1); o resolver e o `**` abrem a página não encontrada, e não mais a lista nem `/rotas` (§4); o `id` de `campuses` é texto, o mesmo do `db.json` (§5.1 e §5.2)                                                                                                                                                      |
 | 05/12/2026 | 1.5.1  | Atividade 15 (`chore/20-dados-no-supabase`, #20): a troca dos dados para o Supabase vira tarefa técnica, num PR de manutenção, antes da história (US11, #8); quem é o dono de cada tabela e as regras por linha, em português, com o nome de cada política (§5.2.1); o json-server sai do repositório, com o `db.json`, o script `api` e a dependência (§2, §2.3, §3.1), e os `TODO #20` que continuam passam a apontar para a #43                                                                                                                                                          |
+| 05/12/2026 | 1.6.0  | Atividade 15, US11 (#8), Tarefas 2 a 7: a página não encontrada, em `core/layout/`, abre no `**` e em `/nao-encontrada`, o destino dos resolvers (§3 e §4); o `errorInterceptor` avisa a causa numa faixa da casca, e os dois interceptors conferem o endereço pelo `is-api-request.ts` comum (§2.1); editar, encerrar e excluir a rota com `PUT`, `PATCH` e `DELETE` (§6); o `fixedRouteResolver` na edição, onde mora a conferência de dono, e o `routeDetailResolver` na tela da rota (§4 e §6); nenhum Service escreve a chave do projeto (§2.1); a pasta `supabase/` (§3)              |
 
 ---
 

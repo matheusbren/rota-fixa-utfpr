@@ -32,9 +32,11 @@ export const routes: Routes = [
       },
       // A página não encontrada, dentro da casca, com o menu (architecture.md §4). As duas rotas vêm
       // por último: o `**` serve para qualquer endereço, e só pode pegar o que nenhuma outra rota
-      // reconheceu. `nao-encontrada` é para onde o `fixedRouteResolver` manda a rota que não existe,
-      // não é de quem entrou ou foi encerrada; no `**`, o endereço digitado continua na barra do
-      // navegador.
+      // reconheceu; nele, o endereço digitado continua na barra do navegador.
+      // `nao-encontrada` abre a mesma página que o `**`: ela existe para dar nome ao destino dos
+      // resolvers. O `fixedRouteResolver` manda para ela a rota que não existe, não é de quem entrou
+      // ou foi encerrada; o `routeDetailResolver`, a rota que não existe ou que a pessoa não pode
+      // ler. Os dois mantêm na barra o endereço pedido.
       {
         path: 'nao-encontrada',
         loadComponent: () => import('./core/layout/not-found/not-found').then((m) => m.NotFound),

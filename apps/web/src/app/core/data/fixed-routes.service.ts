@@ -337,7 +337,7 @@ export class FixedRoutesService {
   // resultado que a tela espera (architecture.md §2.1).
   // O `PUT` grava de novo a rota que foi excluída em outra aba: risco aceito (spec da US11, "Fora
   // de escopo"). A conferência do conflito é a mesma da publicação, com a mesma dívida anotada lá
-  // (Issue #20).
+  // (Issue #43).
   update(route: FixedRoute): Observable<FixedRouteUpdate> {
     const row = toFixedRouteRow(route);
     return this.findActiveByDriver(route.driverId).pipe(
