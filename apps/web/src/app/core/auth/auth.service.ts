@@ -2,6 +2,7 @@ import { DestroyRef, Service, computed, inject, signal } from '@angular/core';
 import { AuthError, Session } from '@supabase/supabase-js';
 import { Observable, catchError, defer, from, map, of, switchMap } from 'rxjs';
 import { normalizeEmail } from '../../shared/validators/institutional-email';
+import { ConnectivityService } from '../http/connectivity.service';
 import { SUPABASE } from './supabase';
 
 export interface SignUpData {
@@ -39,6 +40,7 @@ function signInResultOf(error: AuthError | null): SignInResult {
 @Service()
 export class AuthService {
   private readonly supabase = inject(SUPABASE);
+  private readonly online = inject(ConnectivityService).online;
 
   // A sessão de quem entrou, ou `null`. Quem a guarda no navegador e a renova é o próprio SDK; aqui
   // ela só muda pelo `onAuthStateChange` (architecture.md §2.1).
@@ -46,6 +48,9 @@ export class AuthService {
   private readonly sessionRead = signal(false);
   private markReady: () => void = () => undefined;
   private readonly readyPromise = new Promise<void>((resolve) => (this.markReady = resolve));
+  // A espera dos guards e do `authInterceptor` (`whenSessionSettled`).
+  private markSettled: () => void = () => undefined;
+  private readonly settledPromise = new Promise<void>((resolve) => (this.markSettled = resolve));
 
   // Só o AuthService troca a sessão; os guards, o interceptor e as telas apenas a leem
   // (architecture.md §2.1).
@@ -64,6 +69,19 @@ export class AuthService {
       this.session.set(session);
       this.sessionRead.set(true);
       this.markReady();
+      this.markSettled();
+    });
+    // Quem já entrou e abre o app sem internet com o token vencido (US20, CA9): o SDK insiste em
+    // renovar o token por cerca de 25 s antes de anunciar a sessão guardada. Um pedido dele que
+    // não sai com o navegador sem conexão já encerra a espera dos guards; a sessão continua
+    // `null`, sem ter sido lida. A conferência é feita a cada aviso: o que chega antes de o
+    // navegador perceber a queda é seguido de outros, porque o SDK insiste. Com o navegador
+    // dizendo que há conexão, o aviso não encerra nada: uma falha passageira não pode mandar para
+    // `/entrar` quem já entrou (e o "Wi-Fi sem internet" está fora de escopo na spec).
+    this.supabase.onNetworkFailure(() => {
+      if (!this.online()) {
+        this.markSettled();
+      }
     });
     inject(DestroyRef).onDestroy(() => data.subscription.unsubscribe());
   }
@@ -73,12 +91,23 @@ export class AuthService {
     return this.readyPromise;
   }
 
+  // A espera dos guards e do `authInterceptor`: resolve quando dá para decidir. Ou a sessão
+  // guardada foi lida (o mesmo momento do `whenReady`), ou um pedido do SDK não saiu com o
+  // navegador sem conexão e ela ainda não foi lida (US20, CA9). Neste segundo caso a decisão é sem
+  // sessão: `signedIn` é falso e `ready` continua falso. A sessão guardada não é apagada: quando a
+  // conexão volta, o SDK renova o token e a anuncia, e ela passa a valer.
+  whenSessionSettled(): Promise<void> {
+    return this.settledPromise;
+  }
+
   // Entra com o e-mail normalizado, como no cadastro (US02, CA4). Com a senha certa, o SDK guarda a
   // sessão e a anuncia pelo `onAuthStateChange` antes de responder: quando o `signed-in` chega, a
   // conta já está na sessão. O pedido só sai depois de a sessão guardada ser lida: um
   // `INITIAL_SESSION` que chegasse depois do `SIGNED_IN` deixaria a sessão vazia, e o `authGuard`
-  // levaria de volta a `/entrar` quem acabou de entrar (CA9). A tela recebe só o resultado, nunca o
-  // erro técnico; o erro que o SDK lança, em vez de devolver, também vira `failed`.
+  // levaria de volta a `/entrar` quem acabou de entrar (CA9). Por isso a espera daqui é a leitura
+  // de verdade (`whenReady`), e não a dos guards (`whenSessionSettled`), que sem conexão termina
+  // antes dela. A tela recebe só o resultado, nunca o erro técnico; o erro que o SDK lança, em vez
+  // de devolver, também vira `failed`.
   signIn(email: string, password: string): Observable<SignInResult> {
     return from(this.whenReady()).pipe(
       switchMap(() =>

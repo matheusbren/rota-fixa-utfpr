@@ -76,6 +76,17 @@ describe('os guards da conta', () => {
     return new Promise((resolve) => setTimeout(resolve));
   }
 
+  // US20, CA9: quem já entrou abre o app sem internet com o token vencido. O navegador avisa a
+  // queda, e o pedido do SDK para renovar o token não sai; a sessão guardada continua sem ser
+  // lida. Nenhum teste derruba a rede de verdade.
+  function sdkRequestFailsOffline(): void {
+    window.dispatchEvent(new Event('offline'));
+    supabase.failNetwork();
+  }
+
+  // O navegador volta a dizer que há conexão no fim de cada teste.
+  afterEach(() => window.dispatchEvent(new Event('online')));
+
   // US02, CA9: quem não entrou vai para a tela de entrar, que recebe o caminho de volta.
   describe('authGuard', () => {
     it.each([
@@ -120,6 +131,24 @@ describe('os guards da conta', () => {
       expect(router.url).toBe('/minhas-rotas');
       expect(heading()).toBe('Minhas rotas');
       expect(finished).toEqual(['/minhas-rotas']);
+    });
+
+    // US20, CA9: o SDK insiste em renovar o token por cerca de 25 s antes de anunciar a sessão. Quem
+    // esperasse por ele deixaria a tela em branco: sem conexão, o guard decide sem sessão.
+    it('sem internet e com a sessão guardada sem ser lida, leva /minhas-rotas para /entrar com o caminho de volta, sem esperar o SDK', async () => {
+      await setUp({ session: fakeSession('conta-da-ana'), delayInitialSession: true });
+
+      const navigation = router.navigateByUrl('/minhas-rotas');
+      await settle();
+      expect(finished).toEqual([]);
+
+      sdkRequestFailsOffline();
+      await navigation;
+      await harness.fixture.whenStable();
+
+      expect(router.url).toBe('/entrar?voltar=%2Fminhas-rotas');
+      expect(heading()).toBe('Entrar');
+      expect(finished).toEqual(['/entrar?voltar=%2Fminhas-rotas']);
     });
   });
 
@@ -167,6 +196,23 @@ describe('os guards da conta', () => {
       expect(router.url).toBe('/minhas-rotas');
       expect(heading()).toBe('Minhas rotas');
       expect(finished).toEqual(['/minhas-rotas']);
+    });
+
+    // US20, CA9: sem conexão, o guard não segura a tela de entrar à espera do SDK.
+    it('sem internet e com a sessão guardada sem ser lida, abre /entrar, sem esperar o SDK', async () => {
+      await setUp({ session: fakeSession('conta-da-ana'), delayInitialSession: true });
+
+      const navigation = router.navigateByUrl('/entrar');
+      await settle();
+      expect(finished).toEqual([]);
+
+      sdkRequestFailsOffline();
+      await navigation;
+      await harness.fixture.whenStable();
+
+      expect(router.url).toBe('/entrar');
+      expect(heading()).toBe('Entrar');
+      expect(finished).toEqual(['/entrar']);
     });
   });
 });

@@ -5,13 +5,14 @@
 ### Como o trabalho se divide
 
 - **Uma branch e um PR:** `feature/48-saber-quando-estou-sem-internet`, que parte da `develop`.
-- **Quem faz:** Matheus, tarefas 1, 3, 4 e 5; Guilherme, tarefa 2.
+- **Quem faz:** Matheus, tarefas 1, 3, 4, 5 e 6; Guilherme, tarefa 2.
 - **Ordem:** a Tarefa 1 vem antes de todas, porque cria o serviço e a frase que as outras usam.
   Depois dela, as Tarefas 2, 3 e 4 não mexem nos mesmos arquivos e podem andar em paralelo. A
-  Tarefa 5 fecha, no build de produção.
+  Tarefa 5 fecha, no build de produção. A Tarefa 6 nasceu da rodada 1 da Tarefa 5 e vem antes
+  da rodada 2 dela.
 
 ```text
-Matheus:    Tarefa 1 → Tarefa 3 → Tarefa 4 → Tarefa 5 (precisa de todas)
+Matheus:    Tarefa 1 → Tarefa 3 → Tarefa 4 → Tarefa 5 (rodada 1) → Tarefa 6 → Tarefa 5 (rodada 2)
 Guilherme:            Tarefa 2 (depois da Tarefa 1 estar na branch)
 ```
 
@@ -48,6 +49,29 @@ Guilherme:            Tarefa 2 (depois da Tarefa 1 estar na branch)
   falso. As outras frases da faixa não mudam.
 - **CA9** não pede código: o `ngsw-config.json` já guarda o `index.html`, os `.js` e o `.css`
   (`installMode: prefetch`). A Tarefa 5 confere isso no build de produção.
+
+### O que a conferência no build de produção achou (05/12)
+
+Seção acrescentada depois da rodada 1 da Tarefa 5, pelo agente, com a permissão que o Matheus
+deu em 05/12 ("Voce tem permissao pra fazer tudo nessa sessao"). O Matheus pode desfazer. A
+conferência com o service worker mostrou dois casos que os testes não veem, e a frase "CA9 não
+pede código" deixou de valer para quem já entrou. Os dois entram na Tarefa 6, que vem antes da
+rodada 2 da Tarefa 5.
+
+- **Token vencido (CA9).** O token de acesso vale uma hora. Sem internet, o SDK do Supabase
+  tenta renovar o token vencido por cerca de 25 s antes de anunciar a sessão guardada. Os guards
+  e o `authInterceptor` esperam esse anúncio (`whenReady()`), e nesse tempo a tela fica em
+  branco (medido: 25,5 s). Decisão: o `fetch` que o SDK usa passa a avisar quando um pedido dele
+  não sai. Se isso acontece com o navegador sem conexão e a sessão ainda não foi lida, os guards
+  e o `authInterceptor` param de esperar e decidem sem sessão: a pessoa vê "Entrar", com o aviso
+  do CA1. A sessão guardada não é apagada: quando a conexão volta, o SDK a renova sozinho. A
+  entrada (`signIn`) continua esperando a leitura de verdade. Com o navegador dizendo que há
+  conexão, nada muda (fora de escopo na spec).
+- **Resposta 504 do service worker (CA8).** No build de produção, o pedido que não sai por falta
+  de rede chega ao app como uma resposta 504, inventada pelo service worker do Angular, e não
+  como falha sem resposta (status 0). O `errorInterceptor` a contava como servidor fora do ar, e
+  a faixa "O servidor não respondeu" aparecia junto do aviso do CA1. Decisão: com o navegador
+  sem conexão, o 504 conta como `offline`, a causa que a casca já esconde atrás do aviso.
 
 ## Tarefas
 
@@ -106,6 +130,28 @@ Guilherme:            Tarefa 2 (depois da Tarefa 1 estar na branch)
   - Arquivos previstos: `specs/48-saber-quando-estou-sem-internet/conferencia.md`. Se a
     conferência mostrar que falta algo no `ngsw-config.json`, a mudança entra aqui, com a
     explicação no mesmo arquivo.
+
+- [x] **Tarefa 6 — Consertar o que a conferência achou: o token vencido e a resposta 504**
+  - Cobre: CA9 (quem já entrou, com o token vencido) e CA8 (no build de produção)
+  - Teste primeiro:
+    - `supabase.spec.ts`: o `fetch` que o SDK recebe repassa a resposta sem avisar nada e, quando
+      o pedido não sai, avisa e repassa o mesmo erro.
+    - `auth.service.spec.ts`: com a leitura da sessão parada, o navegador sem conexão e um pedido
+      do SDK que não saiu, a espera dos guards termina, sem sessão, e a espera da entrada
+      (`whenReady()`) continua; com o navegador dizendo que há conexão, a espera dos guards não
+      termina; quando o SDK anuncia a sessão depois, ela vale.
+    - `auth.guards.spec.ts`: nesse mesmo caso, o `authGuard` leva a `/entrar` com o caminho de
+      volta e o `guestGuard` deixa passar, sem esperar o SDK.
+    - `auth.interceptor.spec.ts`: nesse mesmo caso, a requisição sai sem o token, em vez de ficar
+      parada.
+    - `error.interceptor.spec.ts`: sem conexão, a resposta 504 acende a causa `offline`; com
+      conexão, continua `server`.
+    - Falham porque o `fetch` do SDK ainda não avisa nada, a espera dos guards ainda é a da
+      leitura da sessão, e o 504 ainda conta sempre como `server`.
+  - Arquivos previstos: `core/auth/supabase.ts` e `supabase.spec.ts`,
+    `core/auth/testing/fake-supabase.ts`, `core/auth/auth.service.ts`, `core/auth/auth.guards.ts`,
+    `core/http/auth.interceptor.ts`, `core/http/error.interceptor.ts` e os `.spec.ts` de cada.
+  - Não mexe em: `features/`, `shared/` e a casca.
 
 ## Critérios sem tarefa
 

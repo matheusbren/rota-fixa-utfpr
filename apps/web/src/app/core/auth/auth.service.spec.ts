@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom, lastValueFrom, toArray } from 'rxjs';
+import type { Mock } from 'vitest';
 import { environment } from '../../../environments/environment';
 import { AuthService, SignInResult, SignUpData, SignUpResult } from './auth.service';
 import {
@@ -96,6 +97,106 @@ describe('AuthService', () => {
       expect(auth.accessToken).not.toHaveProperty('set');
       expect(auth.signedIn).not.toHaveProperty('set');
       expect(auth.ready).not.toHaveProperty('set');
+    });
+  });
+
+  // US20, CA9: quem já entrou e abre o app sem internet com o token vencido. O SDK insiste em
+  // renovar o token por cerca de 25 s antes de anunciar a sessão guardada, e quem esperasse esse
+  // anúncio deixaria a tela em branco. Por isso os guards e o `authInterceptor` têm uma espera
+  // própria (`whenSessionSettled`), que termina também quando um pedido do SDK não sai com o
+  // navegador sem conexão; a da entrada (`whenReady`) continua sendo a leitura de verdade. A queda
+  // da conexão é o evento da janela, e o pedido que não sai é o `failNetwork` do cliente falso.
+  describe('a espera de quem decide pela sessão', () => {
+    it('termina quando a sessão guardada é lida', async () => {
+      const auth = setUp({ session: fakeSession('conta-da-ana') });
+
+      await auth.whenSessionSettled();
+
+      expect(auth.signedIn()).toBe(true);
+    });
+
+    describe('com a sessão guardada ainda sendo lida', () => {
+      let auth: AuthService;
+      let supabase: FakeSupabase;
+      // Avisam quando cada espera termina: a dos guards e a da entrada.
+      let settled: Mock<() => void>;
+      let ready: Mock<() => void>;
+
+      beforeEach(() => {
+        auth = setUp({ session: fakeSession('conta-da-ana'), delayInitialSession: true });
+        supabase = TestBed.inject(FakeSupabase);
+        settled = vi.fn();
+        ready = vi.fn();
+        auth.whenSessionSettled().then(settled);
+        auth.whenReady().then(ready);
+      });
+
+      // O navegador volta a dizer que há conexão no fim de cada teste.
+      afterEach(() => window.dispatchEvent(new Event('online')));
+
+      it('sem conexão, termina sem sessão quando um pedido do SDK não sai, e a espera da entrada continua', async () => {
+        window.dispatchEvent(new Event('offline'));
+        await settle();
+        // Só a queda não termina a espera: sem pedido que falhe, o SDK ainda pode responder.
+        expect(settled).not.toHaveBeenCalled();
+
+        supabase.failNetwork();
+        await settle();
+
+        expect(settled).toHaveBeenCalled();
+        expect(auth.signedIn()).toBe(false);
+        expect(auth.ready()).toBe(false);
+        expect(ready).not.toHaveBeenCalled();
+      });
+
+      // Uma falha passageira não pode mandar para `/entrar` quem já entrou. E o "Wi-Fi sem
+      // internet", que o navegador não percebe, está fora de escopo na spec.
+      it('com o navegador dizendo que há conexão, o pedido do SDK que não sai não termina a espera', async () => {
+        supabase.failNetwork();
+        await settle();
+
+        expect(settled).not.toHaveBeenCalled();
+
+        supabase.emitInitialSession();
+        await settle();
+
+        expect(settled).toHaveBeenCalled();
+        expect(auth.signedIn()).toBe(true);
+      });
+
+      // O SDK insiste, e cada pedido que não sai avisa de novo: o aviso que chega antes de o
+      // navegador perceber a queda é seguido de outros.
+      it('o pedido que não sai antes de o navegador perceber a queda não conta, e o seguinte termina a espera', async () => {
+        supabase.failNetwork();
+        await settle();
+        expect(settled).not.toHaveBeenCalled();
+
+        window.dispatchEvent(new Event('offline'));
+        supabase.failNetwork();
+        await settle();
+
+        expect(settled).toHaveBeenCalled();
+        expect(auth.signedIn()).toBe(false);
+      });
+
+      // A sessão guardada não foi apagada: quando a conexão volta, o SDK renova o token e anuncia
+      // a sessão (`TOKEN_REFRESHED`).
+      it('depois de a espera terminar sem sessão, a sessão que o SDK anuncia vale', async () => {
+        window.dispatchEvent(new Event('offline'));
+        supabase.failNetwork();
+        await settle();
+        expect(settled).toHaveBeenCalled();
+        expect(auth.signedIn()).toBe(false);
+
+        window.dispatchEvent(new Event('online'));
+        supabase.emit('TOKEN_REFRESHED', fakeSession('conta-da-ana', 'token-renovado'));
+        await settle();
+
+        expect(auth.signedIn()).toBe(true);
+        expect(auth.accessToken()).toBe('token-renovado');
+        expect(auth.ready()).toBe(true);
+        expect(ready).toHaveBeenCalled();
+      });
     });
   });
 
