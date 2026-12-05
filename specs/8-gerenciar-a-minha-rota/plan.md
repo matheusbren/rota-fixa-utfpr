@@ -472,7 +472,7 @@ depois da troca da Tarefa 1.
       outra conta, a rota encerrada e `failed`;
     - `npm test` e `npm run lint` passam.
 
-- [ ] **Tarefa 3 — Avisar o erro no app inteiro (`errorInterceptor`)** _(Guilherme)_
+- [x] **Tarefa 3 — Avisar o erro no app inteiro (`errorInterceptor`)** _(Guilherme)_
   - Parte de: `a2ca9e7`. Não depende de nenhuma outra tarefa, nem da Tarefa 2.
   - Cobre: CA15, CA16.
   - Contrato: "O aviso global de erro", em "Decisões técnicas".
