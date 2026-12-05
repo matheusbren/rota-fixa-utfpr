@@ -1,7 +1,7 @@
 # 🛠️ Architecture / SSD
 
 **Projeto:** Rota Fixa UTFPR
-**Versão:** 1.6.0
+**Versão:** 1.7.0
 **Última atualização:** 05/12/2026
 
 > 🤖 **O `prd.md` responde _o quê_ o produto faz. Este responde _onde as coisas
@@ -182,7 +182,28 @@
     espera (`failed`, `not-found`), como o `AuthService` faz no cadastro
     (US01), e a tela continua dizendo o que não deu certo e o que fazer. Os
     dois interceptors conferem o endereço pela mesma regra da barra, que mora
-    num arquivo só, o `core/http/is-api-request.ts`.
+    num arquivo só, o `core/http/is-api-request.ts`. A causa avisada fica
+    guardada no `ApiStatusService` (`core/http/api-status.service.ts`), que a
+    casca lê. Quem troca esse estado é o interceptor e, num caso só, o próprio
+    Service: quando o navegador avisa que a conexão voltou, o "Sem conexão"
+    guardado deixa de valer (US20); as outras causas ficam até o próximo
+    pedido.
+  - **Estado da conexão** (US20): quem diz se há internet é o navegador, e
+    não um pedido de teste ao servidor. O `ConnectivityService`
+    (`core/http/connectivity.service.ts`) expõe o signal somente leitura
+    `online`, que começa com o `navigator.onLine` e muda com os eventos
+    `online` e `offline` da janela. A casca lê esse signal para mostrar o
+    `offline-banner` logo abaixo da barra do app, e cada tela o lê para
+    desligar o botão que precisa do servidor, somando o `!online()` à regra
+    que o botão já tinha. A frase que explica o botão desligado é uma
+    constante só, a `OFFLINE_ACTION_HINT`, exportada pelo arquivo do
+    `offline-banner`: a tela a mostra num `<p>` com `id` próprio, terminado
+    em `-offline-hint`, fora de região viva (`role="status"` ou
+    `role="alert"`), e o botão aponta para ele com `aria-describedby` (a
+    caixa de reenvio ainda tem a frase dentro de uma região viva: #50).
+    Enquanto o navegador está sem conexão, a casca não mostra o "Sem
+    conexão" da faixa de erro: fica um aviso só. Wi-Fi sem internet o
+    navegador não percebe; nesse caso continua valendo a faixa de erro.
   - **API pública de terceiros** (o ViaCEP da US04): a falha dela não é erro
     da tela inteira, é de um campo só. Por isso o Service devolve o erro, e
     quem chama o traduz em aviso no próprio campo, sem travar o resto do
@@ -384,7 +405,7 @@ apps/web/src/
     │   ├── models/      # interfaces do §5.1 (FixedRoute, Trip, Subscription…)
     │   ├── data/        # Services de dados + mapeadores (§2.1)
     │   ├── auth/        # AuthService, authGuard, guestGuard, adminGuard
-    │   ├── http/        # authInterceptor, errorInterceptor
+    │   ├── http/        # authInterceptor, errorInterceptor, ApiStatusService, ConnectivityService
     │   └── layout/      # casca do app: app-shell, top-bar, side-nav, footer, offline-page, not-found
     ├── shared/          # caixa de ferramentas — não conhece domínio
     │   ├── ui/          # componentes burros (só input()/output())
@@ -902,6 +923,7 @@ UTFPR`, plano gratuito, região **South America (São Paulo)**, a mais perto
 | 04/12/2026 | 1.5.0  | Atividade 15, US11 (#8), Tarefa 1, antes do código: o `authInterceptor` põe o `apikey` em toda requisição ao `apiUrl`, com ou sem sessão, e o `errorInterceptor` avisa a causa numa faixa da casca e encerra a sessão no 401, sem substituir o `failed` dos Services (§2.1); o resolver e o `**` abrem a página não encontrada, e não mais a lista nem `/rotas` (§4); o `id` de `campuses` é texto, o mesmo do `db.json` (§5.1 e §5.2)                                                                                                                                                      |
 | 05/12/2026 | 1.5.1  | Atividade 15 (`chore/20-dados-no-supabase`, #20): a troca dos dados para o Supabase vira tarefa técnica, num PR de manutenção, antes da história (US11, #8); quem é o dono de cada tabela e as regras por linha, em português, com o nome de cada política (§5.2.1); o json-server sai do repositório, com o `db.json`, o script `api` e a dependência (§2, §2.3, §3.1), e os `TODO #20` que continuam passam a apontar para a #43                                                                                                                                                          |
 | 05/12/2026 | 1.6.0  | Atividade 15, US11 (#8), Tarefas 2 a 7: a página não encontrada, em `core/layout/`, abre no `**` e em `/nao-encontrada`, o destino dos resolvers (§3 e §4); o `errorInterceptor` avisa a causa numa faixa da casca, e os dois interceptors conferem o endereço pelo `is-api-request.ts` comum (§2.1); editar, encerrar e excluir a rota com `PUT`, `PATCH` e `DELETE` (§6); o `fixedRouteResolver` na edição, onde mora a conferência de dono, e o `routeDetailResolver` na tela da rota (§4 e §6); nenhum Service escreve a chave do projeto (§2.1); a pasta `supabase/` (§3)              |
+| 05/12/2026 | 1.7.0  | Atividade 16, US20 (#48): o estado da conexão vem do navegador, pelo `ConnectivityService`, e a frase única `OFFLINE_ACTION_HINT` explica o botão desligado, num `<p>` fora de região viva, com o `id` terminado em `-offline-hint` (§2.1); o `ApiStatusService` guarda a causa da faixa de erro e apaga o "Sem conexão" quando a conexão volta (§2.1); `core/http/` na árvore com os dois Services (§3)                                                                                                                                                                                    |
 
 ---
 
