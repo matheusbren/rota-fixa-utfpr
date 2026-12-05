@@ -64,7 +64,7 @@ Guilherme:            Tarefa 2 (depois da Tarefa 1 estar na branch)
     `core/layout/app-shell/app-shell.ts`, `.html` e `.spec.ts`.
   - Não mexe em: nenhuma tela de `features/`.
 
-- [ ] **Tarefa 2 — Desligar os botões das telas de conta** (Guilherme)
+- [x] **Tarefa 2 — Desligar os botões das telas de conta** (Guilherme)
   - Cobre: CA4 e CA7 (telas de conta)
   - Teste primeiro: em `sign-in.spec.ts`, `sign-up.spec.ts` e `resend-verification.spec.ts`,
     com o formulário válido e preenchido, o evento `offline` deixa o botão desligado, mostra o

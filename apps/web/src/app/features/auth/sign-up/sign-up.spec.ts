@@ -12,6 +12,7 @@ import {
   fakeSession,
   fakeUser,
 } from '../../../core/auth/testing/fake-supabase';
+import { OFFLINE_ACTION_HINT } from '../../../shared/ui/offline-banner/offline-banner';
 import { SignUp } from './sign-up';
 
 describe('SignUp', () => {
@@ -93,10 +94,15 @@ describe('SignUp', () => {
     await tap(button('Criar conta'));
   }
 
-  // O texto que o campo anuncia como descrição (aria-describedby): é o aviso ligado a ele.
-  function description(label: string): string {
-    const ids = field(label).getAttribute('aria-describedby')?.split(' ') ?? [];
+  // O texto que o campo ou o botão anuncia como descrição (aria-describedby): é o aviso ligado a
+  // ele.
+  function descriptionOf(element: HTMLElement | undefined): string {
+    const ids = element?.getAttribute('aria-describedby')?.split(' ') ?? [];
     return ids.map((id) => page.querySelector(`[id="${id}"]`)?.textContent?.trim() ?? '').join(' ');
+  }
+
+  function description(label: string): string {
+    return descriptionOf(field(label));
   }
 
   // O aviso da tela, com os espaços do HTML juntados num só.
@@ -257,4 +263,74 @@ describe('SignUp', () => {
       expect(button('Criando conta…')?.disabled, 'botão bloqueado').toBe(true);
     },
   );
+
+  // US20: sem internet, os botões que precisam do servidor ficam desligados e dizem por quê.
+  describe('sem internet', () => {
+    // A queda e a volta da conexão, como o navegador as avisa. Nenhum teste derruba a rede de
+    // verdade.
+    async function networkEvent(type: 'offline' | 'online'): Promise<void> {
+      window.dispatchEvent(new Event(type));
+      await fixture.whenStable();
+    }
+
+    // CA4 e CA7
+    it('desliga "Criar conta" com a frase ligada por aria-describedby, mantém os campos e religa quando a conexão volta', async () => {
+      await fillIn('Nome completo', 'Ana Souza');
+      await fillIn('E-mail institucional', 'ana@utfpr.edu.br');
+      await fillIn('Senha', 'carona2026');
+      const submitButton = button('Criar conta');
+      expect(submitButton?.disabled).toBe(false);
+
+      await networkEvent('offline');
+
+      expect(submitButton?.disabled).toBe(true);
+      expect(descriptionOf(submitButton)).toBe(OFFLINE_ACTION_HINT);
+      expect(field('Nome completo').value).toBe('Ana Souza');
+      expect(field('E-mail institucional').value).toBe('ana@utfpr.edu.br');
+      expect(field('Senha').value).toBe('carona2026');
+      await tap(submitButton);
+      expect(signUpRequest).not.toHaveBeenCalled();
+
+      await networkEvent('online');
+
+      expect(submitButton?.disabled).toBe(false);
+      expect(submitButton?.getAttribute('aria-describedby')).toBeNull();
+      expect(page.textContent).not.toContain(OFFLINE_ACTION_HINT);
+    });
+
+    // CA7: a volta da conexão não religa o botão desligado por outro motivo.
+    it('com o e-mail de fora da UTFPR, "Criar conta" continua desligado quando a conexão volta', async () => {
+      await fillIn('Nome completo', 'Ana Souza');
+      await fillIn('E-mail institucional', 'ana@gmail.com');
+      await fillIn('Senha', 'carona2026');
+
+      await networkEvent('offline');
+      expect(descriptionOf(button('Criar conta'))).toBe(OFFLINE_ACTION_HINT);
+
+      await networkEvent('online');
+
+      expect(button('Criar conta')?.disabled).toBe(true);
+      expect(page.textContent).not.toContain(OFFLINE_ACTION_HINT);
+    });
+
+    // CA7: a resposta ainda não chegou (sem resposta escolhida, o falso não responde).
+    it('com a criação em andamento, o botão continua em "Criando conta…" e desligado quando a conexão volta', async () => {
+      await fillIn('Nome completo', 'Ana Souza');
+      await fillIn('E-mail institucional', 'ana@utfpr.edu.br');
+      await fillIn('Senha', 'carona2026');
+      // O botão é guardado antes do toque, porque o rótulo dele muda durante a espera.
+      const submitButton = button('Criar conta');
+      await tap(submitButton);
+
+      await networkEvent('offline');
+      expect(descriptionOf(submitButton)).toBe(OFFLINE_ACTION_HINT);
+
+      await networkEvent('online');
+
+      expect(submitButton?.disabled).toBe(true);
+      expect(submitButton?.textContent?.trim()).toBe('Criando conta…');
+      expect(page.textContent).not.toContain(OFFLINE_ACTION_HINT);
+      expect(signUpRequest).toHaveBeenCalledOnce();
+    });
+  });
 });

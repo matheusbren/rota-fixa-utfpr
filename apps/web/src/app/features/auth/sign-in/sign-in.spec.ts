@@ -10,6 +10,7 @@ import {
   fakeNetworkError,
   fakeSession,
 } from '../../../core/auth/testing/fake-supabase';
+import { OFFLINE_ACTION_HINT } from '../../../shared/ui/offline-banner/offline-banner';
 import { authRoutes } from '../auth.routes';
 
 // Uma feature não importa outra: as telas de "Minhas rotas" são de mentira, só para o teste ver
@@ -306,5 +307,96 @@ describe('SignIn', () => {
       password: 'carona2026',
     });
     expect(router.url).toBe('/minhas-rotas');
+  });
+
+  // US20: sem internet, os botões que precisam do servidor ficam desligados e dizem por quê.
+  describe('sem internet', () => {
+    // A queda e a volta da conexão, como o navegador as avisa. Nenhum teste derruba a rede de
+    // verdade.
+    async function networkEvent(type: 'offline' | 'online'): Promise<void> {
+      window.dispatchEvent(new Event(type));
+      await harness.fixture.whenStable();
+    }
+
+    // O texto que o botão anuncia como descrição (aria-describedby): é a frase ligada a ele.
+    function descriptionOf(element: HTMLElement | undefined): string {
+      const ids = element?.getAttribute('aria-describedby')?.split(' ') ?? [];
+      return ids
+        .map((id) => page.querySelector(`[id="${id}"]`)?.textContent?.trim() ?? '')
+        .join(' ');
+    }
+
+    // CA4 e CA7
+    it('desliga "Entrar" com a frase ligada por aria-describedby, mantém os campos e religa quando a conexão volta', async () => {
+      await fillIn('E-mail institucional', 'ana@utfpr.edu.br');
+      await fillIn('Senha', 'carona2026');
+      const submitButton = button('Entrar');
+      expect(submitButton?.disabled).toBe(false);
+
+      await networkEvent('offline');
+
+      expect(submitButton?.disabled).toBe(true);
+      expect(descriptionOf(submitButton)).toBe(OFFLINE_ACTION_HINT);
+      expect(field('E-mail institucional').value).toBe('ana@utfpr.edu.br');
+      expect(field('Senha').value).toBe('carona2026');
+      await tap(submitButton);
+      expect(signInWithPassword).not.toHaveBeenCalled();
+
+      await networkEvent('online');
+
+      expect(submitButton?.disabled).toBe(false);
+      expect(submitButton?.getAttribute('aria-describedby')).toBeNull();
+      expect(page.textContent).not.toContain(OFFLINE_ACTION_HINT);
+    });
+
+    // CA7: a volta da conexão não religa o botão desligado por outro motivo.
+    it('com a senha em branco, "Entrar" continua desligado quando a conexão volta', async () => {
+      await fillIn('E-mail institucional', 'ana@utfpr.edu.br');
+
+      await networkEvent('offline');
+      expect(descriptionOf(button('Entrar'))).toBe(OFFLINE_ACTION_HINT);
+
+      await networkEvent('online');
+
+      expect(button('Entrar')?.disabled).toBe(true);
+      expect(page.textContent).not.toContain(OFFLINE_ACTION_HINT);
+    });
+
+    // CA7: a resposta ainda não chegou (sem resposta escolhida, o falso não responde).
+    it('com a entrada em andamento, o botão continua em "Entrando…" e desligado quando a conexão volta', async () => {
+      await fillIn('E-mail institucional', 'ana@utfpr.edu.br');
+      await fillIn('Senha', 'carona2026');
+      // O botão é guardado antes do toque, porque o rótulo dele muda durante a espera.
+      const submitButton = button('Entrar');
+      await tap(submitButton);
+
+      await networkEvent('offline');
+      expect(descriptionOf(submitButton)).toBe(OFFLINE_ACTION_HINT);
+
+      await networkEvent('online');
+
+      expect(submitButton?.disabled).toBe(true);
+      expect(submitButton?.textContent?.trim()).toBe('Entrando…');
+      expect(page.textContent).not.toContain(OFFLINE_ACTION_HINT);
+      expect(signInWithPassword).toHaveBeenCalledTimes(1);
+    });
+
+    // CA4: com a conta pendente, a caixa de reenvio aparece dentro desta tela. Cada botão aponta
+    // para a própria frase, e nenhum `id` se repete na página.
+    it('com a conta pendente, desliga "Entrar" e o reenvio, cada um com a própria frase', async () => {
+      supabase.answerSignIn({ error: fakeAuthError('email_not_confirmed') });
+      await signInAs('ana@utfpr.edu.br', 'carona2026');
+
+      await networkEvent('offline');
+
+      const submitButton = button('Entrar');
+      const resendButton = button('Reenviar e-mail de verificação');
+      expect(submitButton?.disabled).toBe(true);
+      expect(resendButton?.disabled).toBe(true);
+      expect(descriptionOf(submitButton)).toBe(OFFLINE_ACTION_HINT);
+      expect(descriptionOf(resendButton)).toBe(OFFLINE_ACTION_HINT);
+      const ids = Array.from(page.querySelectorAll('[id]'), (element) => element.id);
+      expect(new Set(ids).size, 'ids únicos na página').toBe(ids.length);
+    });
   });
 });

@@ -4,8 +4,10 @@ import { AbstractControl, FormBuilder, ReactiveFormsModule } from '@angular/form
 import { RouterLink } from '@angular/router';
 import { exhaustMap, filter, startWith } from 'rxjs';
 import { AuthService, SignUpData } from '../../../core/auth/auth.service';
+import { ConnectivityService } from '../../../core/http/connectivity.service';
 import { Banner } from '../../../shared/ui/banner/banner';
 import { FormField } from '../../../shared/ui/form-field/form-field';
+import { OFFLINE_ACTION_HINT } from '../../../shared/ui/offline-banner/offline-banner';
 import { institutionalEmail } from '../../../shared/validators/institutional-email';
 import { password } from '../../../shared/validators/password';
 
@@ -48,6 +50,11 @@ export class SignUp {
   protected readonly submitting = computed(
     () => this.submission() !== undefined && this.result() === undefined,
   );
+
+  // Sem internet, "Criar conta" fica desligado, com a frase que diz por quê, e volta sozinho com a
+  // conexão (US20, CA4 e CA7). Os campos não mudam.
+  protected readonly online = inject(ConnectivityService).online;
+  protected readonly offlineActionHint = OFFLINE_ACTION_HINT;
 
   protected submit(): void {
     this.submission.set(this.form.getRawValue());
