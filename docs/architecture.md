@@ -479,7 +479,7 @@ carregada só quando a pessoa entra nela (`loadChildren` / `loadComponent`).
 | `/criar-conta` | `sign-up` | `auth` | `guestGuard` | — |
 | `/agenda` | `agenda` | `agenda` | `authGuard` | — |
 | `/rotas` | `route-search` | `search` | público (visitante vê sem dado pessoal — RN17) | — |
-| `/rotas/:routeId` | `route-detail` | `search` | público, com as partes pessoais só para quem tem vaga | — |
+| `/rotas/:routeId` | `route-detail` | `search` | público, com as partes pessoais só para quem tem vaga | `routeDetailResolver` |
 | `/minhas-rotas` | `my-routes` | `driver` | `authGuard` | — |
 | `/minhas-rotas/nova` | `route-form` | `driver` | `authGuard` (sem veículo, a tela convida a cadastrar — US03) | — |
 | `/minhas-rotas/:routeId/editar` | `route-form` | `driver` | `authGuard` + dono da rota | `fixedRouteResolver` |
@@ -518,14 +518,21 @@ classes (ID19), em `core/auth/` e ao lado da feature que os usa:
 - "Dono da rota" e "motorista da viagem" são guards da feature `driver`.
   **Guard é conforto de navegação, não segurança:** a regra de verdade é a
   RLS do Supabase na E3 (PRD §3, coluna "Não pode").
-- Resolver só nas telas que precisam do dado para abrir (a edição da rota e
-  o embarque): ele busca o dado pelo Service antes da tela abrir; se o
-  registro não existe, não é de quem entrou (a RLS o esconde) ou a rota foi
-  encerrada, abre a página não encontrada (`/nao-encontrada`), com o endereço
-  pedido mantido na barra, em vez de abrir tela vazia; se a busca falha,
-  volta para a lista. A tela da rota (`/rotas/:routeId`) não tem
-  resolver: a própria tela trata a rota que não existe e a falha da busca
-  (CA14 da US04).
+- Resolver só nas telas que precisam do dado para abrir (a tela da rota, a
+  edição da rota e o embarque): ele busca o dado pelo Service antes da tela
+  abrir; se o registro não existe ou a pessoa não pode lê-lo (a RLS o
+  esconde), abre a página não encontrada (`/nao-encontrada`), com o endereço
+  pedido mantido na barra, em vez de abrir tela vazia.
+- O `fixedRouteResolver` (a edição da rota) também manda para a página não
+  encontrada a rota de outra conta e a encerrada; se a busca falha, volta
+  para a lista.
+- O `routeDetailResolver` (a tela da rota, `/rotas/:routeId`; US11, CA17)
+  não confere o dono nem o estado, porque a tela mostra qualquer rota que a
+  pessoa pode ler. Ele entrega à tela a rota achada ou a falha, e a falha
+  fica na própria tela: ela avisa e oferece "Tentar de novo", que refaz a
+  navegação para o mesmo endereço, e quem busca outra vez é o resolver
+  (`runGuardsAndResolvers: 'always'` na rota e `onSameUrlNavigation:
+  'reload'` na navegação).
 
 > 📌 As folhas de **liberar vaga** e **cancelar viagem** são diálogos sobre a
 > tela de origem, não rotas: fechar o diálogo não pode mudar a URL.

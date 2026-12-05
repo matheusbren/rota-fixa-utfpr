@@ -574,7 +574,7 @@ depois da troca da Tarefa 1.
     - quando a resposta vem vazia (`[]`), a tela avisa que não achou a rota;
     - `npm test` e `npm run lint` passam.
 
-- [ ] **Tarefa 7 — A tela da rota ganha o resolver** _(Matheus; entrou em 05/12/2026, com a
+- [x] **Tarefa 7 — A tela da rota ganha o resolver** _(Matheus; entrou em 05/12/2026, com a
       emenda da spec, e roda antes da Tarefa 6)_
   - Depende de: Tarefa 2 (a página não encontrada) e Tarefa 5 (as sobras da triagem dela).
   - Cobre: CA17.

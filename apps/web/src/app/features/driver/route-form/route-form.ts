@@ -318,14 +318,23 @@ export class RouteForm {
   // rota" também espera, porque desistir não desfaz o que já foi enviado.
   protected readonly busy = computed(() => this.submitting() || this.acting());
 
+  // O servidor não achou a rota a encerrar ou a excluir: ela já tinha sido encerrada ou excluída em
+  // outra aba (US11, CA11). A tela já sabe que a rota não existe, então "Salvar alterações" fica
+  // desligado: salvar ali gravaria de novo a rota excluída, ou reabriria a encerrada.
+  protected readonly routeGone = computed(() => this.actionResult()?.status === 'not-found');
+
   private readonly injector = inject(Injector);
 
   // Os elementos que recebem o foco quando o botão tocado sai da tela: a pergunta, quando ela
-  // entra no lugar dos dois botões, e cada um deles, quando a pergunta fecha.
+  // entra no lugar dos dois botões; cada um deles, quando a pergunta fecha; e o link "Minhas
+  // rotas", quando o aviso de que a rota não foi achada entra no lugar da pergunta. O botão de
+  // confirmar recebe o foco de volta quando o envio falha.
   private readonly confirmationQuestion =
     viewChild<ElementRef<HTMLElement>>('confirmationQuestion');
   private readonly closeTrigger = viewChild<ElementRef<HTMLElement>>('closeTrigger');
   private readonly removeTrigger = viewChild<ElementRef<HTMLElement>>('removeTrigger');
+  private readonly confirmButton = viewChild<ElementRef<HTMLElement>>('confirmButton');
+  private readonly myRoutesLink = viewChild<ElementRef<HTMLElement>>('myRoutesLink');
 
   constructor() {
     // O bairro achado pelo CEP vai para o campo Bairro, que continua editável (CA8, ID13). Cortado
@@ -379,6 +388,19 @@ export class RouteForm {
         this.router.navigate(['/minhas-rotas'], { queryParams: { aviso: 'rota-encerrada' } });
       } else if (result?.status === 'removed') {
         this.router.navigate(['/minhas-rotas'], { queryParams: { aviso: 'rota-excluida' } });
+      }
+    });
+
+    // O foco não pode ficar perdido depois da confirmação (US11, CA11). Quando o servidor não acha
+    // a rota, o botão de confirmar sai da tela, e o foco vai para o link "Minhas rotas", o caminho
+    // que sobrou. Quando o envio falha, o botão ficou desligado enquanto esperava, e o foco pode
+    // não voltar sozinho: ele volta para o botão, para a pessoa confirmar de novo.
+    effect(() => {
+      const result = this.actionResult();
+      if (result?.status === 'not-found') {
+        this.focusOnceRendered(this.myRoutesLink);
+      } else if (result?.status === 'failed') {
+        this.focusOnceRendered(this.confirmButton);
       }
     });
   }

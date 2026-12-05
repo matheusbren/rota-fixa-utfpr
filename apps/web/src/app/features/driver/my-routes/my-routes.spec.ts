@@ -264,17 +264,21 @@ describe('MyRoutes', () => {
     expect(alertText()).toBeUndefined();
   });
 
-  // CA16: tocar no cartão abre a tela da rota, que busca a rota pelo id e o nome do campus dela; o
-  // teste faz o papel do servidor nas duas buscas.
+  // CA16: tocar no cartão abre a tela da rota. Antes de ela abrir, o resolver dela busca a rota pelo
+  // id e o nome do campus dela (US11, CA17); o teste faz o papel do servidor nas duas buscas. O
+  // toque começa a navegação, que espera o resolver: por isso o teste espera cada requisição dele
+  // sair (`whenRequested`), e não o app parar.
   it('abre a tela da rota ao tocar no cartão dela', async () => {
     await answerWithRoutes([TO_CAMPUS_ROUTE, FROM_CAMPUS_ROUTE]);
 
-    await tap(cards()[1]);
+    const card = cards()[1];
+    expect(card, 'cartão da rota do Batel').toBeTruthy();
+    card.click();
+    (await whenRequested(httpTesting, isRouteById('rota-do-batel'))).flush(FROM_CAMPUS_ROUTE);
+    (await whenRequested(httpTesting, isCampusesList)).flush(CAMPUSES);
+    await harness.fixture.whenStable();
 
     expect(TestBed.inject(Router).url).toBe('/rotas/rota-do-batel');
-    httpTesting.expectOne(isRouteById('rota-do-batel')).flush(FROM_CAMPUS_ROUTE);
-    await harness.fixture.whenStable();
-    await answerCampuses();
     expect(heading()).toBe('Curitiba → Batel');
   });
 

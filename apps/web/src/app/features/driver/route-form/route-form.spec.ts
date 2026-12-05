@@ -506,12 +506,13 @@ describe('RouteForm', () => {
     });
   }
 
-  // Depois do envio, a tela da rota busca a rota pelo id e o nome do campus dela, e o teste faz o
-  // papel do servidor nas duas buscas.
+  // Depois do envio, a navegação para a tela da rota espera o resolver dela, que busca a rota pelo
+  // id e o nome do campus dela antes de a tela abrir (US11, CA17). O teste faz o papel do servidor
+  // nas duas buscas: ele espera cada requisição sair (`whenRequested`), e não o app parar, porque o
+  // app só para quando a navegação termina.
   async function answerRouteScreen(route: FixedRouteRow): Promise<void> {
-    httpTesting.expectOne(isRouteById(route.id)).flush(route);
-    await harness.fixture.whenStable();
-    httpTesting.expectOne(isCampusesList).flush(CAMPUSES);
+    (await whenRequested(httpTesting, isRouteById(route.id))).flush(route);
+    (await whenRequested(httpTesting, isCampusesList)).flush(CAMPUSES);
     await harness.fixture.whenStable();
   }
 
@@ -1024,7 +1025,6 @@ describe('RouteForm', () => {
 
     const published = publishedRow(request.request.body);
     request.flush(published);
-    await harness.fixture.whenStable();
     await answerRouteScreen(published);
 
     expect(TestBed.inject(Router).url).toBe('/rotas/rota-nova?publicada=1');
@@ -1085,7 +1085,11 @@ describe('RouteForm', () => {
     expect(button?.disabled, 'botão bloqueado').toBe(true);
     expect(button?.textContent?.trim()).toBe('Publicando…');
 
-    await tap(button);
+    // A navegação para a tela da rota já começou e espera o resolver dela: o toque não pode
+    // esperar o app parar.
+    expect(button).toBeTruthy();
+    button?.click();
+    harness.fixture.detectChanges();
     httpTesting.expectNone(isWrite);
     await answerRouteScreen(published);
     expect(TestBed.inject(Router).url).toBe('/rotas/rota-nova?publicada=1');
@@ -1138,7 +1142,6 @@ describe('RouteForm', () => {
 
       const published = publishedRow(retry.request.body);
       retry.flush(published);
-      await harness.fixture.whenStable();
       await answerRouteScreen(published);
 
       expect(TestBed.inject(Router).url).toBe('/rotas/rota-nova?publicada=1');
@@ -1204,7 +1207,6 @@ describe('RouteForm', () => {
 
     const published = publishedRow(request.request.body);
     request.flush(published);
-    await harness.fixture.whenStable();
     await answerRouteScreen(published);
 
     expect(TestBed.inject(Router).url).toBe('/rotas/rota-nova?publicada=1');
@@ -1787,21 +1789,29 @@ describe('RouteForm', () => {
 
     // US11, CA11: a rota já tinha sido encerrada ou excluída em outra aba. O servidor não acha a
     // linha e responde com a lista vazia: a tela avisa e oferece o caminho para "Minhas rotas". Não
-    // há mais o que confirmar nem o que encerrar ou excluir.
-    it('avisa que não achou a rota e mostra o link "Minhas rotas" quando o servidor responde com a lista vazia', async () => {
+    // há mais o que confirmar nem o que encerrar ou excluir. Nem o que salvar: a tela já sabe que
+    // a rota não existe, e salvar ali a gravaria de novo, então "Salvar alterações" fica desligado.
+    // O botão de confirmar saiu da tela com o foco nele: o foco vai para o link "Minhas rotas", o
+    // único caminho que sobrou.
+    it('avisa que não achou a rota, desliga "Salvar alterações" e mostra o link "Minhas rotas", com o foco nele, quando o servidor responde com a lista vazia', async () => {
       await openQuestion();
+      expect(saveButton()?.disabled, 'botão "Salvar alterações" ligado').toBe(false);
+      expect(saveButton()?.getAttribute('aria-describedby')).toBeNull();
       await tap(buttonNamed(action.confirm));
 
       httpTesting.expectOne(action.isRequest).flush([]);
       await harness.fixture.whenStable();
 
       expect(alertText()).toBe(ROUTE_GONE);
-      expect(
-        Array.from(page.querySelectorAll('main a')).map((link) => [
-          link.textContent?.trim(),
-          link.getAttribute('href'),
-        ]),
-      ).toEqual([['Minhas rotas', '/minhas-rotas']]);
+      const links = Array.from(page.querySelectorAll<HTMLAnchorElement>('main a'));
+      expect(links.map((link) => [link.textContent?.trim(), link.getAttribute('href')])).toEqual([
+        ['Minhas rotas', '/minhas-rotas'],
+      ]);
+      expect(document.activeElement, 'foco no link "Minhas rotas"').toBe(links[0]);
+      // O botão desligado diz o motivo: a descrição dele é o aviso, que fica abaixo do formulário.
+      const save = saveButton();
+      expect(save?.disabled, 'botão "Salvar alterações" desligado').toBe(true);
+      expect(save && descriptionsOf(save), 'motivo do botão desligado').toEqual([ROUTE_GONE]);
       expect(paragraph(action.question), 'pergunta').toBeUndefined();
       expect(actionButtons()).toEqual([]);
       expect(TestBed.inject(Router).url).toBe(EDIT_URL);
@@ -1809,7 +1819,9 @@ describe('RouteForm', () => {
 
     // US11, CA11: a gravação falha sem conexão (o navegador nem recebe resposta) ou com erro do
     // servidor. A tela fica onde está, com a pergunta aberta e os campos como a pessoa os deixou,
-    // e a nova confirmação é uma nova gravação, que pode dar certo.
+    // e a nova confirmação é uma nova gravação, que pode dar certo. O botão de confirmar ficou
+    // desligado durante o envio, e o foco pode não voltar sozinho: ele volta para o botão, para
+    // quem usa o teclado confirmar de novo dali.
     it.each(FAILURES)(
       'avisa que não deu certo quando a gravação fica %s, mantém os campos e envia de novo na nova confirmação',
       async (_, fail) => {
@@ -1831,6 +1843,7 @@ describe('RouteForm', () => {
         expect(button?.textContent?.trim()).toBe(action.confirm);
         expect(button?.disabled, `botão "${action.confirm}" ligado`).toBe(false);
         expect(buttonNamed(KEEP_ROUTE)?.disabled, `botão "${KEEP_ROUTE}" ligado`).toBe(false);
+        expect(document.activeElement, `foco em "${action.confirm}"`).toBe(button);
 
         await tap(button);
         const retry = httpTesting.expectOne(action.isRequest);

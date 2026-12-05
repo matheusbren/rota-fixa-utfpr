@@ -646,7 +646,7 @@ describe('FixedRoutesService', () => {
     // `PATCH` encerraria todas as rotas da conta: por isso o teste confere os nomes dos
     // parâmetros. O `Prefer` pede as linhas mudadas de volta: é por elas que o Service sabe se o
     // encerramento atingiu a rota. O teste faz o papel do banco.
-    it('encerra a rota com PATCH na linha ativa do id, só com o estado e o instante do encerramento, e devolve a rota encerrada', () => {
+    it('encerra a rota com PATCH na linha ativa do id, só com o estado e o instante do encerramento, e devolve só o estado `closed`', () => {
       const closing = close();
 
       const request = httpTesting.expectOne(isEditedRouteClose);
@@ -664,7 +664,7 @@ describe('FixedRoutesService', () => {
     // CA11: quando nenhuma linha é atingida, o PostgREST responde 200 com a lista vazia. É a rota
     // que não existe mais, a que já foi encerrada (em outra aba) e a que a regra por linha (RLS)
     // esconde, por ser de outra conta. Para a tela, os três casos são "não achei".
-    it('devolve a rota que não foi achada quando o encerramento não atinge nenhuma linha', () => {
+    it('devolve só o estado `not-found` quando o encerramento não atinge nenhuma linha', () => {
       const closing = close();
 
       httpTesting.expectOne(isEditedRouteClose).flush([]);
@@ -704,7 +704,7 @@ describe('FixedRoutesService', () => {
   // sem filtro, o `DELETE` apagaria todas as rotas da conta, e por isso o teste confere os nomes
   // dos parâmetros. O `Prefer` pede as linhas apagadas de volta: é por elas que o Service sabe se
   // a exclusão atingiu a rota. O teste faz o papel do banco.
-  it('exclui a rota com DELETE na linha do id e devolve a rota excluída', () => {
+  it('exclui a rota com DELETE na linha do id e devolve só o estado `removed`', () => {
     const removal = remove();
 
     const request = httpTesting.expectOne(isEditedRouteRemoval);
@@ -719,7 +719,7 @@ describe('FixedRoutesService', () => {
   // US11, CA11: quando nenhuma linha é atingida, o PostgREST responde 200 com a lista vazia. É a
   // rota que já foi excluída (em outra aba) e a que a regra por linha (RLS) esconde, por ser de
   // outra conta. Para a tela, os dois casos são "não achei".
-  it('devolve a rota que não foi achada quando a exclusão não atinge nenhuma linha', () => {
+  it('devolve só o estado `not-found` quando a exclusão não atinge nenhuma linha', () => {
     const removal = remove();
 
     httpTesting.expectOne(isEditedRouteRemoval).flush([]);

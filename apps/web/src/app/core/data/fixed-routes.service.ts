@@ -76,15 +76,16 @@ export interface SavedFixedRoute {
 export type FixedRouteUpdate = SavedFixedRoute | ConflictingFixedRoute | { status: 'failed' };
 
 // O que encerrar a rota devolve, como a edição: um resultado só, que a tela lê, e nunca o erro
-// técnico (architecture.md §2.1). A rota encerrada (US11, CA9); `not-found` quando o encerramento
-// não atinge nenhuma linha, porque a rota não existe mais, já foi encerrada ou é de outra conta; ou
-// `failed` quando a gravação falha, sem conexão ou com erro do servidor (CA11).
+// técnico (architecture.md §2.1). Ele traz só o estado, sem a rota, porque a tela só precisa saber
+// o que aconteceu: `closed` quando a rota foi encerrada (US11, CA9); `not-found` quando o
+// encerramento não atinge nenhuma linha, porque a rota não existe mais, já foi encerrada ou é de
+// outra conta; ou `failed` quando a gravação falha, sem conexão ou com erro do servidor (CA11).
 export type FixedRouteClosing =
   { status: 'closed' } | { status: 'not-found' } | { status: 'failed' };
 
-// O que excluir a rota devolve: a rota excluída (US11, CA10); `not-found` quando a exclusão não
-// atinge nenhuma linha, porque a rota já foi excluída ou é de outra conta; ou `failed` quando a
-// gravação falha (CA11).
+// O que excluir a rota devolve, também só o estado: `removed` quando a rota foi excluída (US11,
+// CA10); `not-found` quando a exclusão não atinge nenhuma linha, porque a rota já foi excluída ou é
+// de outra conta; ou `failed` quando a gravação falha (CA11).
 export type FixedRouteRemoval =
   { status: 'removed' } | { status: 'not-found' } | { status: 'failed' };
 
