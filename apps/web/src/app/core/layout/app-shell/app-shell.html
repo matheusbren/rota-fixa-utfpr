@@ -11,6 +11,9 @@
   />
   <div class="drawer-content flex min-h-dvh flex-col">
     <app-top-bar (menuOpen)="openDrawer()" />
+    @if (!online()) {
+      <app-offline-banner />
+    }
     @if (apiProblemMessage(); as message) {
       <p role="status" class="border-b border-error bg-danger-soft px-4 py-3 text-body text-error">
         {{ message }}

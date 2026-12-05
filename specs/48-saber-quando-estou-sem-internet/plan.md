@@ -51,7 +51,7 @@ Guilherme:            Tarefa 2 (depois da Tarefa 1 estar na branch)
 
 ## Tarefas
 
-- [ ] **Tarefa 1 — Mostrar o aviso de sem internet na casca**
+- [x] **Tarefa 1 — Mostrar o aviso de sem internet na casca**
   - Cobre: CA1, CA2, CA3 e CA8
   - Teste primeiro: `connectivity.service.spec.ts` prova que o `online` começa com o valor do
     `navigator.onLine` (CA2) e muda com os eventos `offline` e `online` (CA1, CA3).

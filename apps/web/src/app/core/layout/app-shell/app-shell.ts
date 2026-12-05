@@ -2,7 +2,9 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { ActivatedRouteSnapshot, Router, RouterOutlet } from '@angular/router';
 import { authGuard } from '../../auth/auth.guards';
 import { AuthService } from '../../auth/auth.service';
+import { OfflineBanner } from '../../../shared/ui/offline-banner/offline-banner';
 import { ApiProblem, ApiStatusService } from '../../http/api-status.service';
+import { ConnectivityService } from '../../http/connectivity.service';
 import { Footer } from '../footer/footer';
 import { NavLink, SideNav } from '../side-nav/side-nav';
 import { TopBar } from '../top-bar/top-bar';
@@ -43,7 +45,7 @@ function isBehindAuthGuard(root: ActivatedRouteSnapshot): boolean {
 
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, TopBar, Footer, SideNav],
+  imports: [RouterOutlet, TopBar, Footer, SideNav, OfflineBanner],
   templateUrl: './app-shell.html',
   host: { '(document:keydown.escape)': 'closeDrawer()' },
 })
@@ -51,15 +53,23 @@ export class AppShell {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly apiStatus = inject(ApiStatusService);
+  private readonly connectivity = inject(ConnectivityService);
 
   protected readonly signedIn = this.auth.signedIn;
   protected readonly navLinks = computed(() => (this.signedIn() ? SIGNED_IN_LINKS : GUEST_LINKS));
 
+  // `false` enquanto o navegador está sem conexão: o aviso de sem internet aparece (US20, CA1).
+  protected readonly online = this.connectivity.online;
+
   // A frase da faixa de erro, ou `null` quando o servidor de dados não tem problema e a faixa não
-  // aparece.
+  // aparece. Sem internet, a falha `offline` não aparece: o aviso de sem internet já diz a causa,
+  // e fica um aviso só (US20, CA8).
   protected readonly apiProblemMessage = computed(() => {
     const problem = this.apiStatus.problem();
-    return problem === null ? null : API_PROBLEM_MESSAGES[problem];
+    if (problem === null || (problem === 'offline' && !this.online())) {
+      return null;
+    }
+    return API_PROBLEM_MESSAGES[problem];
   });
 
   protected readonly drawerOpen = signal(false);

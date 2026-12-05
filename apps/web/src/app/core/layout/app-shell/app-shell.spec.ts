@@ -347,4 +347,88 @@ describe('AppShell', () => {
       expect(shellStrips()).toEqual([]);
     });
   });
+
+  // US20, CA1, CA3 e CA8: o aviso de sem internet fica logo abaixo do cabeçalho, em qualquer tela,
+  // e some quando a conexão volta. Enquanto ele está na tela, a falha por falta de rede não acende
+  // a faixa de erro junto.
+  describe('o aviso de sem internet', () => {
+    const OFFLINE_NOTICE =
+      'Você está sem internet. O que depende do servidor fica desligado até a conexão voltar.';
+
+    // A queda e a volta da conexão, como o navegador as avisa.
+    async function networkEvent(type: 'offline' | 'online'): Promise<void> {
+      window.dispatchEvent(new Event(type));
+      await harness.fixture.whenStable();
+    }
+
+    function stripTexts(): string[] {
+      return shellStrips().map((strip) => strip.textContent?.trim() ?? '');
+    }
+
+    // CA1
+    it('aparece logo abaixo do cabeçalho, numa faixa escura com role="status", quando a conexão cai', async () => {
+      await setUp('/outra-tela');
+      expect(shellStrips()).toEqual([]);
+
+      await networkEvent('offline');
+
+      const strips = shellStrips();
+      expect(strips).toHaveLength(1);
+      expect(strips[0].textContent?.trim()).toBe(OFFLINE_NOTICE);
+      expect(strips[0].getAttribute('role')).toBe('status');
+      expect(strips[0].classList).toContain('bg-neutral');
+      expect(strips[0].previousElementSibling?.tagName).toBe('APP-TOP-BAR');
+      expect(stageTitle()).toBe('Outra tela');
+    });
+
+    // CA3
+    it('some quando a conexão volta, sem recarregar a tela', async () => {
+      await setUp('/outra-tela');
+      await networkEvent('offline');
+      expect(stripTexts()).toEqual([OFFLINE_NOTICE]);
+
+      await networkEvent('online');
+
+      expect(shellStrips()).toEqual([]);
+      expect(stageTitle()).toBe('Outra tela');
+    });
+
+    // CA8: a falha `offline` não repete a causa; as outras continuam aparecendo.
+    it('sem internet, esconde a falha offline da faixa de erro e continua mostrando a falha server', async () => {
+      await setUp('/outra-tela');
+      await networkEvent('offline');
+
+      await apiStatusChange((apiStatus) => apiStatus.report('offline'));
+      expect(stripTexts()).toEqual([OFFLINE_NOTICE]);
+
+      await apiStatusChange((apiStatus) => apiStatus.report('server'));
+      expect(stripTexts()).toEqual([
+        OFFLINE_NOTICE,
+        'O servidor não respondeu. Tente de novo em instantes.',
+      ]);
+    });
+
+    // CA3 e CA8 (apontamento 1 da revisão da Tarefa 1): a falha por falta de rede guardada durante
+    // a queda deixa de valer quando a conexão volta; a faixa não diz "Sem conexão" com a internet de
+    // volta. As outras falhas continuam até o próximo pedido.
+    it('quando a conexão volta, não mostra a falha offline guardada durante a queda', async () => {
+      await setUp('/outra-tela');
+      await networkEvent('offline');
+      await apiStatusChange((apiStatus) => apiStatus.report('offline'));
+
+      await networkEvent('online');
+
+      expect(shellStrips()).toEqual([]);
+    });
+
+    it('quando a conexão volta, continua mostrando a falha server', async () => {
+      await setUp('/outra-tela');
+      await networkEvent('offline');
+      await apiStatusChange((apiStatus) => apiStatus.report('server'));
+
+      await networkEvent('online');
+
+      expect(stripTexts()).toEqual(['O servidor não respondeu. Tente de novo em instantes.']);
+    });
+  });
 });
