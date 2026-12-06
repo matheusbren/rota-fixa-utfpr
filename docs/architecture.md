@@ -1,7 +1,7 @@
 # 🛠️ Architecture / SSD
 
 **Projeto:** Rota Fixa UTFPR
-**Versão:** 1.7.1
+**Versão:** 1.7.2
 **Última atualização:** 05/12/2026
 
 > 🤖 **O `prd.md` responde _o quê_ o produto faz. Este responde _onde as coisas
@@ -88,7 +88,7 @@
 - **Datas, horas e dinheiro:** `DatePipe`, `CurrencyPipe` e o locale `pt-BR` do próprio Angular (`registerLocaleData` + `LOCALE_ID`). Nenhuma biblioteca de datas.
 - **Fontes e ícones:** Overpass e Material Symbols Rounded pelo Google Fonts, sem pacote npm.
 - **Testes e lint:** **Vitest**, o padrão do gerador do Angular (o Karma dos tutoriais antigos não entra), com os testes em `*.spec.ts` ao lado do arquivo testado (ID33). Da raiz: `npm test` roda a suíte e `npm run lint` roda o lint. O linter não vem no `ng new`: o setup instala o oficial (`ng add angular-eslint`), mais Prettier e `eslint-config-prettier` na raiz. Nenhum teste fala com o Supabase de verdade: o cliente falso (`core/auth/testing/fake-supabase.ts`) é o padrão de todos os testes, pelo `providersFile` do `angular.json` (`apps/web/src/test-providers.ts`), e o teste que precisa de uma sessão escolhe a sua com `provideFakeSupabase({ session })` (US02).
-- **Deploy:** Vercel, a partir da `main` (E3).
+- **Deploy:** Render (Static Site), publicado a partir da `main` a cada merge, desde a Atividade 16 (E3).
 - **Fora da stack, de propósito:** biblioteca de estado (NgRx e afins — signals nos Services bastam para o tamanho do app), biblioteca de componentes além do DaisyUI, biblioteca de mapa (o ponto de encontro é texto, PRD §6) e qualquer SDK de pagamento (RN16).
 
 ### 🌐 2.1. Camada de dados — regras estruturais
@@ -309,7 +309,7 @@ etiqueta 4 px (`--radius-selector`); borda de 1 px e `--depth: 0` (sem sombra).
 
 - **Opções do `ng new`:** `--style=tailwind --routing --ssr=false --zoneless
 --ai-config=none --test-runner=vitest`, com `--skip-git` e `--skip-install`.
-  Sem SSR porque o deploy na Vercel é de site estático e o MVP não precisa de
+  Sem SSR porque o deploy no Render é de site estático e o MVP não precisa de
   renderização no servidor.
 - **Nomes de arquivo:** o guia de estilo 2025 do gerador da linha 22 (`app.ts`,
   `app.html`, `app.css`, sem o sufixo `.component`). É o padrão que a §2 deixou
@@ -859,7 +859,7 @@ feita com duas contas, pedindo direto à API, e fica registrada no PR.
 | **Local (E2/MVP)**                       | `npm start` (`ng serve`) em `http://localhost:4200` | json-server: `npm run api`, `db.json` na raiz, `http://localhost:3000` | `apiUrl: 'http://localhost:3000'`                                               |
 | **Local (Atividade 14)**                 | `npm start`                                         | contas e sessão no Supabase Auth; o resto ainda no json-server         | `apiUrl: 'http://localhost:3000'`, `supabaseUrl`, `supabasePublishableKey`      |
 | **Local (E3, a partir da Atividade 15)** | `npm start`                                         | Supabase, o mesmo projeto da produção (ver abaixo)                     | `apiUrl` = URL do projeto + `/rest/v1`, `supabaseUrl`, `supabasePublishableKey` |
-| **Produção (E3)**                        | Vercel, publicado a partir da `main`                | Supabase, projeto `rota-fixa-utfpr`                                    | os mesmos campos, em `environment.ts`                                           |
+| **Produção (E3)**                        | Render, publicado a partir da `main`                | Supabase, projeto `rota-fixa-utfpr`                                    | os mesmos campos, em `environment.ts`                                           |
 
 **O projeto no Supabase** (criado na Atividade 14):
 
@@ -893,8 +893,8 @@ UTFPR`, plano gratuito, região **South America (São Paulo)**, a mais perto
   mostrar arquivo novo de configuração.
 - **Adiado, e escrito como adiado:** separar um projeto Supabase de
   desenvolvimento e outro de produção. Na E3 começamos com um só (o plano
-  gratuito basta para a turma testar); decidiremos se vale separar quando
-  configurarmos o deploy na Vercel.
+  gratuito basta para a turma testar), e a publicação no Render, na
+  Atividade 16, continuou com ele.
 
 ---
 
@@ -935,6 +935,7 @@ UTFPR`, plano gratuito, região **South America (São Paulo)**, a mais perto
 | 05/12/2026 | 1.6.0  | Atividade 15, US11 (#8), Tarefas 2 a 7: a página não encontrada, em `core/layout/`, abre no `**` e em `/nao-encontrada`, o destino dos resolvers (§3 e §4); o `errorInterceptor` avisa a causa numa faixa da casca, e os dois interceptors conferem o endereço pelo `is-api-request.ts` comum (§2.1); editar, encerrar e excluir a rota com `PUT`, `PATCH` e `DELETE` (§6); o `fixedRouteResolver` na edição, onde mora a conferência de dono, e o `routeDetailResolver` na tela da rota (§4 e §6); nenhum Service escreve a chave do projeto (§2.1); a pasta `supabase/` (§3)              |
 | 05/12/2026 | 1.7.0  | Atividade 16, US20 (#48): o estado da conexão vem do navegador, pelo `ConnectivityService`, e a frase única `OFFLINE_ACTION_HINT` explica o botão desligado, num `<p>` fora de região viva, com o `id` terminado em `-offline-hint` (§2.1); o `ApiStatusService` guarda a causa da faixa de erro e apaga o "Sem conexão" quando a conexão volta (§2.1); `core/http/` na árvore com os dois Services (§3)                                                                                                                                                                                    |
 | 05/12/2026 | 1.7.1  | US20 (#48), Tarefa 6: os guards e o `authInterceptor` esperam o `whenSessionSettled()`, que também termina quando um pedido do SDK não sai com o navegador sem conexão (§2.1 e §4); com o navegador sem conexão, a resposta 504 do service worker conta como falta de rede (§2.1).                                                                                                                                                                                                                                                                                                          |
+| 05/12/2026 | 1.7.2  | Revisão da Entrega 3: o deploy é no Render (Static Site), publicado a partir da `main` a cada merge desde a Atividade 16, e não na Vercel (§2, §2.3 e §5.3).                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 ---
 
