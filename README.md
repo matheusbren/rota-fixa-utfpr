@@ -1,5 +1,7 @@
 # Rota Fixa UTFPR
 
+[![Testes](https://github.com/matheusbren/rota-fixa-utfpr/actions/workflows/testes.yml/badge.svg?branch=develop)](https://github.com/matheusbren/rota-fixa-utfpr/actions/workflows/testes.yml)
+
 Plataforma de caronas para a comunidade da UTFPR que trata o trajeto casa ↔
 campus como um **compromisso recorrente**, e não como um pedido avulso. O
 motorista publica uma vez a rota que faz toda semana — origem, destino, dias e
